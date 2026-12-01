@@ -5,7 +5,13 @@ import { z } from 'astro/zod'
 
 import { parseKey } from '../core/bucket.ts'
 import type { Collection } from '../core/schema.ts'
-import { zodSchemas, type FieldConfig, type Shape } from './fields.ts'
+import {
+  isLocalized,
+  zodSchemas,
+  type FieldConfig,
+  type Shape,
+} from './fields.ts'
+import { i18nOf } from './locales.ts'
 import { readContent, repoContent } from './repo.ts'
 import { register } from './state.ts'
 import { anyFields, isTemplateMode, singleEntry } from './template-mode.ts'
@@ -48,7 +54,10 @@ export function defineCollection<F extends Record<string, FieldConfig>>({
     ? anyFields(Object.keys(fields))
     : z.object(
         Object.fromEntries(
-          Object.entries(fields).map(([k, f]) => [k, zodSchemas[f.type]()]),
+          Object.entries(fields).map(([k, f]) => [
+            k,
+            (zodSchemas[f.type] as (f: FieldConfig) => z.ZodType)(f),
+          ]),
         ),
       )) as unknown as z.ZodObject<Shape<F>>
 
@@ -59,6 +68,7 @@ export function defineCollection<F extends Record<string, FieldConfig>>({
     loader: {
       name: 'gratis',
       async load({ collection: name, store, parseData, config, watcher }) {
+        const locales = i18nOf(config.i18n)?.locales.length ?? 0
         const collection: Collection = {
           single,
           label: readable(name),
@@ -66,8 +76,14 @@ export function defineCollection<F extends Record<string, FieldConfig>>({
           fields: Object.fromEntries(
             Object.entries(fields).map(([key, { label, ...field }]) => [
               key,
+              // JSON drops what's undefined, like an unset `multiline`.
               JSON.parse(
-                JSON.stringify({ ...field, label: label ?? readable(key) }),
+                JSON.stringify({
+                  ...field,
+                  label: label ?? readable(key),
+                  localized:
+                    isLocalized(field as FieldConfig, locales) || undefined,
+                }),
               ),
             ]),
           ),

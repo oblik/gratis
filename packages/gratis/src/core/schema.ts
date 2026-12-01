@@ -1,6 +1,9 @@
+import { isLocaleMap, type I18n } from './locale.ts'
+
 export interface TextField {
   type: 'text'
   label: string
+  /** Set only when the site has several locales. */
   localized?: boolean
   multiline?: boolean
 }
@@ -30,8 +33,13 @@ export interface Collection {
 export interface RouteBinding {
   collection: string
   param: string
-  /** The object key of the page, with `[param]` where the id goes. */
+  /**
+   * The object key of the page, with `[param]` where the id goes, and without a
+   * locale prefix.
+   */
   file: string
+  /** Whether the route has a `lang` param, so it has a page per locale. */
+  localized?: boolean
 }
 
 export interface Schema {
@@ -41,6 +49,8 @@ export interface Schema {
    * their pages already exist, in routes.json.
    */
   bindings: Record<string, RouteBinding>
+  /** Astro's i18n config, when the site has one. */
+  i18n?: I18n
 }
 
 /** Every field is present, so the build's schema accepts the new entry. */
@@ -61,14 +71,25 @@ export function validate(
   for (const [key, field] of Object.entries(fields)) {
     const value = draft[key]
     if (field.type === 'text') {
-      if (value != null && typeof value !== 'string')
-        errors[key] = 'Must be text.'
-      else if (
-        !field.multiline &&
-        typeof value === 'string' &&
-        value.includes('\n')
-      )
-        errors[key] = 'Must be a single line.'
+      // A localized field is valid when every translation is.
+      const values =
+        field.localized && isLocaleMap(value)
+          ? Object.entries(value)
+          : [[undefined, value] as const]
+      for (const [locale, text] of values) {
+        const error =
+          text != null && typeof text !== 'string'
+            ? 'Must be text.'
+            : !field.multiline &&
+                typeof text === 'string' &&
+                text.includes('\n')
+              ? 'Must be a single line.'
+              : undefined
+        if (error) {
+          errors[key] = locale ? `${error} (${locale})` : error
+          break
+        }
+      }
     } else if (field.type === 'boolean') {
       if (value != null && typeof value !== 'boolean')
         errors[key] = 'Must be on or off.'

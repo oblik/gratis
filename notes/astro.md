@@ -20,7 +20,7 @@ The served HTML must be byte-identical to a build without Gratis, so the real bu
 
 - The loaders hand out one placeholder entry per collection.
 - The getters return placeholders whose reads emit sentinels and markers.
-- `locales()` returns one placeholder.
+- `locales()` returns only the default locale's `lang` param, and `currentLocale()` and `localePath()` return sentinels.
 
 Every route pattern therefore builds exactly one HTML file. From that pass the integration produces:
 

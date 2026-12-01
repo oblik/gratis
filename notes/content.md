@@ -96,4 +96,4 @@ The one index. It lists every page with its template, the object key it's writte
 
 Nothing is declared by hand: the build computes the dependencies by rendering every page in Node, and the admin recomputes them each time it renders one. That's what makes the fan-out on save exact and lets "re-render everything" rebuild the index from scratch.
 
-The index is the only thing that knows which pages exist. The sitemap, the admin's page list and re-render-everything read it and nothing else. It also carries the i18n settings once there's more than one locale, and a pending list used for recovery (see [editing](editing.md)).
+The index is the only thing that knows which pages exist. The sitemap, the admin's page list and re-render-everything read it and nothing else. Each page carries its locale once the site has i18n, and the index carries a pending list used for recovery (see [editing](editing.md)). The locales themselves are in `schema.json`, which the admin needs in dev too, where there's no index.

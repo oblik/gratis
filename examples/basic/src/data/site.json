@@ -1,3 +1,14 @@
 {
-  "title": "Gratis demo by your boss"
+  "title": {
+    "en": "Gratis demo by your boss",
+    "es": "Demo de Gratis de tu jefe"
+  },
+  "intro": {
+    "en": "A tiny static site, edited from",
+    "es": "Un sitio estático diminuto, editado desde"
+  },
+  "builtWith": {
+    "en": "Built with",
+    "es": "Hecho con"
+  }
 }

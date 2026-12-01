@@ -9,7 +9,12 @@ import {
   type CollectionKey,
 } from 'astro:content'
 
-import { runQuery, type Query } from '../core/template/query.ts'
+import {
+  runQuery,
+  type Query,
+  type QueryEntry,
+} from '../core/template/query.ts'
+import { fieldsInLocale, withLocalizedFields } from './locales.ts'
 import { isTemplateMode, placeholderList } from './template-mode.ts'
 
 type Entry<C extends CollectionKey> = {
@@ -24,8 +29,17 @@ export async function getEntry<C extends CollectionKey>(
   const entry = await astroGetEntry(collection, id ?? collection)
   if (!entry)
     throw new Error(`gratis: no entry ${id ?? collection} in ${collection}`)
-  return { id: entry.id, collection, ...entry.data }
+  return entryOf(collection, entry.id, entry.data)
 }
+
+const entryOf = <C extends CollectionKey>(
+  collection: C,
+  id: string,
+  data: Record<string, unknown>,
+) =>
+  (isTemplateMode()
+    ? { id, collection, ...data }
+    : withLocalizedFields({ id, collection }, data)) as Entry<C>
 
 /**
  * `query` is all the filtering a page may do: the admin re-runs it when it
@@ -37,13 +51,16 @@ export async function getCollection<C extends CollectionKey>(
 ): Promise<Entry<C>[]> {
   if (isTemplateMode())
     return placeholderList(String(collection), query) as Entry<C>[]
-  const entries = (await astroGetCollection(collection)).map(
-    (entry: { id: string; data: unknown }) => ({
-      id: entry.id,
-      fields: entry.data as Record<string, unknown>,
-    }),
-  )
-  return runQuery(entries, query).map(
-    ({ id, fields }) => ({ id, collection, ...fields }) as Entry<C>,
+  // A query compares the fields in the page's locale, but the entry keeps
+  // them all for its getters.
+  const entries: (QueryEntry & { data: Record<string, unknown> })[] = (
+    await astroGetCollection(collection)
+  ).map((entry: { id: string; data: Record<string, unknown> }) => ({
+    id: entry.id,
+    fields: fieldsInLocale(entry.data),
+    data: entry.data,
+  }))
+  return runQuery(entries, query).map(({ id, data }) =>
+    entryOf(collection, id, data),
   )
 }

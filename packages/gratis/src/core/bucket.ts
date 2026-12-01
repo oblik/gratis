@@ -8,7 +8,8 @@
 //   route pattern   `/[lang]/blog/[slug]`, from Astro
 //   template id     `/blog/[slug]`
 //   template key    `_gratis/templates/blog/[slug].html`
-//   page path       `/blog/hello`, which names a page in routes.json
+//   page path       `/blog/hello` or `/es/blog/hello`, which names a page in
+//                   routes.json
 //   page file       `blog/hello/index.html`
 
 export type EntryKey = string
@@ -54,9 +55,14 @@ export const entryIds = (folder: ObjectKey, keys: ObjectKey[]) =>
     .map((name) => name.slice(0, -'.json'.length))
     .sort()
 
+const LANG_PARAM = /\/\[(\.\.\.)?lang\]/
+
+/** Whether a route pattern builds a page per locale. */
+export const hasLangParam = (pattern: string) => LANG_PARAM.test(pattern)
+
 /** `/[lang]/blog/[slug]` is `/blog/[slug]`, and `/[lang]` is `/`. */
 export const templateId = (pattern: string): TemplateId =>
-  pattern.replace(/\/\[(\.\.\.)?lang\]/, '') || '/'
+  pattern.replace(LANG_PARAM, '') || '/'
 
 /** `/` is index.html, `/blog/[slug]` is blog/[slug].html. */
 export const templateKey = (id: TemplateId): ObjectKey =>

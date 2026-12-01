@@ -1,12 +1,24 @@
 ---
-import { Each, getCollection, getEntry, If } from 'gratis/astro'
+import {
+  currentLocale,
+  Each,
+  getCollection,
+  getEntry,
+  If,
+  localePath,
+  locales,
+} from 'gratis/astro'
+
+export function getStaticPaths() {
+  return locales().map((lang) => ({ params: { lang } }))
+}
 
 const site = await getEntry('site')
 const posts = await getCollection('posts', { sort: '-date' })
 const links = await getCollection('links')
 ---
 
-<html lang="en">
+<html lang={currentLocale()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
@@ -14,9 +26,17 @@ const links = await getCollection('links')
     <title>{site.title}</title>
   </head>
   <body>
+    <nav>
+      <a href={localePath('/', 'en')} hreflang="en">
+        English
+      </a>
+      <a href={localePath('/', 'es')} hreflang="es">
+        Español
+      </a>
+    </nav>
     <h1>{site.title}</h1>
     <p>
-      A tiny static site edited from <a href="/admin/">/admin/</a>.
+      {site.intro} <a href="/admin/">/admin/</a>.
     </p>
 
     <h2>Blog</h2>
@@ -24,7 +44,7 @@ const links = await getCollection('links')
       <Each of={posts}>
         {(post) => (
           <li>
-            <a href={`/blog/${post.id}/`}>{post.title}</a>
+            <a href={localePath(`/blog/${post.id}/`)}>{post.title}</a>
             <time datetime={post.date}>{post.date}</time>
             <If when={post.featured}>
               <strong>Featured</strong>
@@ -34,7 +54,7 @@ const links = await getCollection('links')
       </Each>
     </ul>
 
-    <h2>Built with</h2>
+    <h2>{site.builtWith}</h2>
     <ul>
       <Each of={links}>
         {(link) => (

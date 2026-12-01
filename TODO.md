@@ -2,7 +2,6 @@
 
 Rough order. What's done is whatever the code does; see [CLAUDE.md](CLAUDE.md) for where things are.
 
-- Localization handling and locale switcher
 - Uploads and `image` fields + compression and thumbnails?
 - Lexical for rich text
 - `reference` fields

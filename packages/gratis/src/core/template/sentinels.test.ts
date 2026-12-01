@@ -23,6 +23,8 @@ test.each<[ValueRef, string]>([
   ],
   [{ scope: 'route', field: 'title' }, '{{gratis:route:title}}'],
   [{ scope: 'item', field: 'id' }, '{{gratis:item:id}}'],
+  [{ scope: 'page', field: 'locale' }, '{{gratis:page:locale}}'],
+  [{ scope: 'page', field: 'prefix' }, '{{gratis:page:prefix}}'],
 ])('%o formats as %s and parses back', (ref, text) => {
   expect(formatValue(ref)).toBe(text)
   expect(parseValue(text)).toStrictEqual(ref)
@@ -38,6 +40,7 @@ test.each([
   '{{gratis:route:}}',
   '{{gratis:item:a:b}}',
   '{{gratis:locale:title}}',
+  '{{gratis:page:title}}',
 ])('%s is malformed', (text) => {
   expect(() => parseValue(text)).toThrow(/malformed sentinel/)
 })

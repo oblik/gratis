@@ -41,7 +41,12 @@ async function renderPages(site: Site, paths: string[], onPage?: OnPage) {
     const template = await required(site.objects, templateKey(page.template))
     const { html, deps } = render(
       template.text,
-      { content, entry: page.entry },
+      {
+        content,
+        entry: page.entry,
+        locale: page.locale,
+        i18n: site.schema.i18n,
+      },
       site.dom,
     )
     await site.objects.put(page.file, html, { type: HTML })

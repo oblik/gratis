@@ -2,6 +2,9 @@
 // separate instances in the same process, so what the integration's hooks and
 // the loaders share lives on globalThis.
 
+import { AsyncLocalStorage } from 'node:async_hooks'
+
+import type { I18n } from '../core/locale.ts'
 import type { Collection } from '../core/schema.ts'
 
 interface State {
@@ -17,6 +20,10 @@ interface State {
    * build.
    */
   templateRoutes?: Map<string, URL[]>
+  /** Astro's i18n config, read when the integration is set up. */
+  i18n?: I18n
+  /** The locale of the page being rendered, set by the middleware. */
+  locale: AsyncLocalStorage<string>
 }
 
 declare global {
@@ -24,7 +31,11 @@ declare global {
 }
 
 export function state(): State {
-  return (globalThis.__gratis ??= { collections: {}, order: {} })
+  return (globalThis.__gratis ??= {
+    collections: {},
+    order: {},
+    locale: new AsyncLocalStorage(),
+  })
 }
 
 /**

@@ -70,7 +70,8 @@ afterAll(async () => {
 
 test('try it locally', { timeout: 120_000 }, async () => {
   const read = (path: string) => readFile(join(site, path), 'utf8')
-  const title = async (path: string) => JSON.parse(await read(path)).title
+  // The site's title in English: it's localized, so it's a map by locale.
+  const title = async (path: string) => JSON.parse(await read(path)).title.en
 
   // 1. Build. Only Gratis: `pnpm build` would also build the repo's example in
   // place, and this test must not touch it.
@@ -106,6 +107,21 @@ test('try it locally', { timeout: 120_000 }, async () => {
   await page.getByText(/^Saved\./).waitFor()
   await page.goto(`${origin}/`)
   expect(await page.locator('h1').textContent()).toBe('Saved by an editor')
+
+  // Translate a post that has no Spanish title yet: the Spanish pages fall
+  // back to the English one until it's saved, and the English ones keep it.
+  await page.goto(`${origin}/admin/#/collections/posts/entry/caching`)
+  await page.getByLabel('Locale').selectOption('es')
+  await page.getByLabel('Title').fill('Caché sin purgas')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByText(/^Saved\./).waitFor()
+  await page.getByLabel('Locale').selectOption('en')
+  const caching = async (path: string) => {
+    await page.goto(`${origin}${path}`)
+    return page.locator('a[href$="/blog/caching/"]').textContent()
+  }
+  expect(await caching('/es/')).toBe('Caché sin purgas')
+  expect(await caching('/')).toBe('Caching without purging')
 
   // Edit a post that islands show: one rendered only in the browser, which
   // gets it through its props, and one rendered on the server too, which gets
@@ -154,15 +170,15 @@ test('try it locally', { timeout: 120_000 }, async () => {
   // 5. Change the template and the content in the repo, and deploy again,
   // with the preview still running.
   await writeFile(
-    join(site, 'src/pages/index.astro'),
-    (await read('src/pages/index.astro')).replace(
+    join(site, 'src/pages/[...lang]/index.astro'),
+    (await read('src/pages/[...lang]/index.astro')).replace(
       '<h1>{site.title}</h1>',
       '<h1>{site.title}</h1><p>New in the template</p>',
     ),
   )
   await writeFile(
     join(site, 'src/data/site.json'),
-    JSON.stringify({ title: 'Changed in the repo' }),
+    JSON.stringify({ title: { en: 'Changed in the repo' } }),
   )
   await pnpm(site, 'run', 'deploy')
 

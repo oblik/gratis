@@ -17,7 +17,12 @@ import {
   templateKey,
   TEMPLATES,
 } from '../core/bucket.ts'
-import { listPages, routesJson, type Routes } from '../core/routes.ts'
+import {
+  listPages,
+  routesJson,
+  unlocalizedBinding,
+  type Routes,
+} from '../core/routes.ts'
 import type { RouteBinding, Schema } from '../core/schema.ts'
 import { render, type Content, type Dom } from '../core/template/render.ts'
 import { hasValues } from '../core/template/sentinels.ts'
@@ -111,7 +116,8 @@ async function writeTemplates(
     checkIslands(template, pattern, { DOMParser })
     await write(new URL(templateKey(id), dir), template)
     const binding = routeBinding(id, unixPath(scratch, url))
-    if (binding) bindings[id] = binding
+    if (binding)
+      bindings[id] = unlocalizedBinding(binding, pattern, state().i18n)
   }
   return bindings
 }
@@ -139,9 +145,12 @@ async function writeRoutes(
   logger: AstroIntegrationLogger,
 ) {
   const built = Object.fromEntries(
-    [...assets].map(([pattern, [url]]) => [pattern, unixPath(dir, url)]),
+    [...assets].map(([pattern, urls]) => [
+      pattern,
+      urls.map((url) => unixPath(dir, url)),
+    ]),
   )
-  const { pages, unbound } = listPages(built, schema.bindings, ids)
+  const { pages, unbound } = listPages(built, schema.bindings, ids, schema.i18n)
   for (const pattern of unbound)
     logger.warn(
       `${pattern}: only dynamic routes over a Gratis collection's ids are supported; it won't be editable`,
@@ -159,7 +168,7 @@ async function writeRoutes(
   for (const [path, page] of Object.entries(pages)) {
     const { html, deps } = render(
       await readFile(new URL(templateKey(page.template), dir), 'utf8'),
-      { content, entry: page.entry },
+      { content, entry: page.entry, locale: page.locale, i18n: schema.i18n },
       { DOMParser },
     )
     const file = await readFile(new URL(page.file, dir), 'utf8').catch(
@@ -196,7 +205,8 @@ export async function finishBuild({
   const templateRoutes = await buildTemplates(root, scratch)
   const bindings = await writeTemplates(scratch, dir, templateRoutes)
 
-  const schema: Schema = { collections: state().collections, bindings }
+  const { collections, i18n } = state()
+  const schema: Schema = { collections, bindings, ...(i18n && { i18n }) }
   await write(new URL(SCHEMA, dir), json(schema))
 
   const repo = repoContent(root, () => schema.collections)

@@ -5,6 +5,7 @@ import type { AstroIntegration } from 'astro'
 import { createEmulator } from '../emulator/index.ts'
 import { ADMIN_MISSING, adminDist, finishBuild } from './build.ts'
 import { ADMIN_FROM_SOURCE, adminFromSource, devBackend } from './dev.ts'
+import { i18nOf } from './locales.ts'
 import { state } from './state.ts'
 import { isTemplateMode } from './template-mode.ts'
 
@@ -13,8 +14,13 @@ export default function gratis(): AstroIntegration {
   return {
     name: 'gratis',
     hooks: {
-      'astro:config:setup': ({ config, updateConfig }) => {
+      'astro:config:setup': ({ config, updateConfig, addMiddleware }) => {
         root = config.root
+        state().i18n = i18nOf(config.i18n)
+        addMiddleware({
+          entrypoint: new URL('./middleware.ts', import.meta.url),
+          order: 'pre',
+        })
         // The getters import astro:content, so Vite has to process the package.
         updateConfig({ vite: { ssr: { noExternal: ['gratis'] } } })
       },

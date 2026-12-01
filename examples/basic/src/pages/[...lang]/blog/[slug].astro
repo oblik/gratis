@@ -1,12 +1,22 @@
 ---
-import { Each, getCollection, getEntry, If } from 'gratis/astro'
+import {
+  currentLocale,
+  Each,
+  getCollection,
+  getEntry,
+  If,
+  localePath,
+  locales,
+} from 'gratis/astro'
 
-import Collapsible from '../../components/Collapsible.tsx'
-import PostFacts from '../../components/PostFacts.tsx'
+import Collapsible from '../../../components/Collapsible.tsx'
+import PostFacts from '../../../components/PostFacts.tsx'
 
 export async function getStaticPaths() {
   const posts = await getCollection('posts')
-  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }))
+  return locales().flatMap((lang) =>
+    posts.map((post) => ({ params: { lang, slug: post.id }, props: { post } })),
+  )
 }
 
 const { post } = Astro.props
@@ -14,7 +24,7 @@ const site = await getEntry('site')
 const posts = await getCollection('posts', { sort: '-date' })
 ---
 
-<html lang="en">
+<html lang={currentLocale()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
@@ -22,7 +32,7 @@ const posts = await getCollection('posts', { sort: '-date' })
   </head>
   <body>
     <p>
-      <a href="/">{site.title}</a>
+      <a href={localePath('/')}>{site.title}</a>
     </p>
     <h1>{post.title}</h1>
     <p>
@@ -46,7 +56,7 @@ const posts = await getCollection('posts', { sort: '-date' })
         <Each of={posts}>
           {(p) => (
             <li>
-              <a href={`/blog/${p.id}/`}>{p.title}</a>
+              <a href={localePath(`/blog/${p.id}/`)}>{p.title}</a>
               <If when={p.featured}>
                 <strong>Featured</strong>
               </If>

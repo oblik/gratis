@@ -5,6 +5,9 @@
 //   {{gratis:entry:site:title}}  a field of a named entry, like `posts/hello`
 //   {{gratis:route:title}}       a field of the page's own entry
 //   {{gratis:item:title}}        a field of the current item of an `each`
+//   {{gratis:page:locale}}       the page's locale, like `es`
+//   {{gratis:page:prefix}}       its path prefix, like `/es`, or `` for the
+//                                default locale
 //
 // Blocks are comment pairs around their content. An `if` is kept when its value
 // is truthy; an `each` repeats once per entry its query matches:
@@ -25,6 +28,10 @@ export type ValueRef =
   | { scope: 'entry'; key: string; field: string }
   | { scope: 'route'; field: string }
   | { scope: 'item'; field: string }
+  | { scope: 'page'; field: PageField }
+
+export type PageField = 'locale' | 'prefix'
+const PAGE_FIELDS = new Set<string>(['locale', 'prefix'] satisfies PageField[])
 
 export interface ListRef {
   collection: string
@@ -54,6 +61,8 @@ function parseRef(text: string): ValueRef {
     return { scope, key: rest[0], field: rest[1] }
   if ((scope === 'route' || scope === 'item') && rest.length === 1 && rest[0])
     return { scope, field: rest[0] }
+  if (scope === 'page' && rest.length === 1 && PAGE_FIELDS.has(rest[0]))
+    return { scope, field: rest[0] as PageField }
   throw new Error(`gratis: malformed sentinel ${PREFIX}${text}}}`)
 }
 

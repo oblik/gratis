@@ -4,6 +4,7 @@
 import { useBlocker } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 
+import { editableFields, isLocaleMap, type I18n } from '../../core/locale.ts'
 import type { OnPage } from '../../core/save.ts'
 import {
   equal,
@@ -15,6 +16,7 @@ import {
 import type { Entry } from '../../core/site.ts'
 import { ConflictError } from '../../core/storage.ts'
 import { Button } from '../ui/Button.tsx'
+import { useEditingLocale } from '../locale.tsx'
 import { Checkbox } from '../ui/Checkbox.tsx'
 import { Dialog } from '../ui/Dialog.tsx'
 import { Status, type StatusMessage } from '../ui/Status.tsx'
@@ -57,8 +59,15 @@ export function EntryForm({
   actions,
   requireChanges = true,
 }: EntryFormProps) {
-  const [base, setBase] = useState(entry)
-  const [draft, setDraft] = useState(entry.fields)
+  const { i18n, locale } = useEditingLocale()
+  // In the shape the schema says, so an entry written before a field became
+  // localized is a map from the start, rather than a change.
+  const editable = (entry: Entry): Entry => ({
+    ...entry,
+    fields: editableFields(collection, entry.fields, i18n),
+  })
+  const [base, setBase] = useState(() => editable(entry))
+  const [draft, setDraft] = useState(() => editable(entry).fields)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState<StatusMessage | null>(null)
   const [saving, setSaving] = useState(false)
@@ -120,7 +129,7 @@ export function EntryForm({
 
   /** Starts over from the latest version, dropping the draft. */
   async function loadLatest() {
-    const latest = await reload(true)
+    const latest = editable(await reload(true))
     setBase(latest)
     setDraft(latest.fields)
     setErrors({})
@@ -137,9 +146,11 @@ export function EntryForm({
           key={name}
           field={field}
           value={draft[name]}
-          dirty={!equal(draft[name], base.fields[name])}
+          saved={base.fields[name]}
           error={errors[name]}
           onChange={(value) => edit(name, value)}
+          i18n={i18n}
+          locale={locale}
         />
       ))}
       <div className="flex items-center gap-3">
@@ -170,18 +181,28 @@ export function EntryForm({
   )
 }
 
+/**
+ * A localized field shows and edits its value in `locale`. Clearing a
+ * translation other than the default locale's removes it, so the page falls
+ * back to the default locale's value, which the empty field shows as its
+ * placeholder.
+ */
 function FieldInput({
   field,
   value,
-  dirty,
+  saved,
   error,
   onChange,
+  i18n,
+  locale,
 }: {
   field: Field
   value: unknown
-  dirty: boolean
+  saved: unknown
   error?: string
   onChange(value: unknown): void
+  i18n?: I18n
+  locale: string
 }) {
   if (field.type === 'boolean')
     return (
@@ -189,17 +210,39 @@ function FieldInput({
         label={field.label}
         checked={value === true}
         onChange={onChange}
-        dirty={dirty}
+        dirty={!equal(value, saved)}
         error={error}
       />
     )
+  const text = (value: unknown) => (value == null ? '' : String(value))
+  if (i18n && field.localized && isLocaleMap(value)) {
+    const translations = isLocaleMap(saved) ? saved : {}
+    const fallback = locale !== i18n.defaultLocale
+    return (
+      <TextField
+        label={field.label}
+        locale={locale}
+        multiline={field.multiline}
+        value={text(value[locale])}
+        placeholder={fallback ? text(value[i18n.defaultLocale]) : undefined}
+        onChange={(next) => {
+          const { [locale]: _, ...others } = value
+          onChange(
+            next === '' && fallback ? others : { ...value, [locale]: next },
+          )
+        }}
+        dirty={!equal(value[locale], translations[locale])}
+        error={error}
+      />
+    )
+  }
   return (
     <TextField
       label={field.label}
       multiline={field.multiline}
-      value={value == null ? '' : String(value)}
+      value={text(value)}
       onChange={onChange}
-      dirty={dirty}
+      dirty={!equal(value, saved)}
       error={error}
     />
   )

@@ -255,3 +255,29 @@ test("an island's children are filled, also in the <template> Astro puts them in
     '<astro-island client="only" props="{}"><template data-astro-template=""><p>B &lt;b&gt;</p><i>A</i></template></astro-island>',
   )
 })
+
+test("fills a page in its locale, falling back to the default locale's value", () => {
+  const i18n = {
+    locales: ['en', 'es'],
+    defaultLocale: 'en',
+    prefixDefaultLocale: false,
+  }
+  const content = {
+    site: { title: { en: 'Blog', es: 'Bitácora' } },
+    'posts/a': { title: { en: 'Apple', es: 'Manzana' }, rank: 2 },
+    'posts/b': { title: { en: 'Banana' }, rank: 1 },
+  }
+  const page = (locale: string) =>
+    render(
+      `<html lang="{{gratis:page:locale}}"><body><a href="{{gratis:page:prefix}}/">{{gratis:entry:site:title}}</a><!--${`gratis:each ${formatList({ collection: 'posts', query: { sort: 'title' } })}`}--><i>{{gratis:item:title}}</i><!--/gratis:each--></body></html>`,
+      { content, locale, i18n },
+      { DOMParser },
+    ).html
+  expect(page('en')).toBe(
+    '<html lang="en"><head></head><body><a href="/">Blog</a><i>Apple</i><i>Banana</i></body></html>',
+  )
+  // The query sorts by the Spanish titles, and `b` has none of its own.
+  expect(page('es')).toBe(
+    '<html lang="es"><head></head><body><a href="/es/">Bitácora</a><i>Banana</i><i>Manzana</i></body></html>',
+  )
+})

@@ -1,5 +1,6 @@
 import {
   entryKey,
+  hasLangParam,
   json,
   parseKey,
   templateId,
@@ -8,6 +9,13 @@ import {
   type PagePath,
   type TemplateId,
 } from './bucket.ts'
+import {
+  localeOf,
+  localizeFile,
+  localizePath,
+  unlocalizeFile,
+  type I18n,
+} from './locale.ts'
 import type { RouteBinding } from './schema.ts'
 import type { Deps } from './template/render.ts'
 
@@ -16,6 +24,8 @@ export interface Page {
   file: ObjectKey
   /** A dynamic route's page's own entry: the one its `route` sentinels read. */
   entry?: EntryKey
+  /** Set when the site has `i18n`. */
+  locale?: string
   deps: Deps
   /** When the page was last rendered, or `''` if it hasn't been yet. */
   updated: string
@@ -48,63 +58,107 @@ const unrendered = (
   template: TemplateId,
   file: ObjectKey,
   entry?: EntryKey,
+  locale?: string,
 ): Page => ({
   template,
   file,
   ...(entry && { entry }),
+  ...(locale && { locale }),
   deps: { entries: entry ? [entry] : [], collections: {} },
   updated: '',
 })
 
-function bindRoute(template: string, binding: RouteBinding, id: string) {
+/** An entry's pages from one bound route: one per locale if it's localized. */
+function bindRoute(
+  template: string,
+  binding: RouteBinding,
+  id: string,
+  i18n: I18n | undefined,
+): Record<string, Page> {
   const at = (s: string) => s.replace(`[${binding.param}]`, id)
-  return { path: at(template), file: at(binding.file) }
+  const path = at(template)
+  const file = at(binding.file)
+  const entry = entryKey(binding.collection, id)
+  if (!i18n) return { [path]: unrendered(template, file, entry) }
+  const locales = binding.localized ? i18n.locales : [localeOf(i18n, path)]
+  return Object.fromEntries(
+    locales.map((locale) =>
+      binding.localized
+        ? [
+            localizePath(i18n, path, locale),
+            unrendered(
+              template,
+              localizeFile(i18n, file, locale),
+              entry,
+              locale,
+            ),
+          ]
+        : [path, unrendered(template, file, entry, locale)],
+    ),
+  )
 }
 
 export function entryPages(
   bindings: Record<string, RouteBinding>,
   collection: string,
   id: string,
+  i18n?: I18n,
 ): Record<string, Page> {
   const pages: Record<string, Page> = {}
-  for (const [template, binding] of Object.entries(bindings)) {
-    if (binding.collection !== collection) continue
-    const { path, file } = bindRoute(template, binding, id)
-    pages[path] = unrendered(template, file, entryKey(collection, id))
-  }
+  for (const [template, binding] of Object.entries(bindings))
+    if (binding.collection === collection)
+      Object.assign(pages, bindRoute(template, binding, id, i18n))
   return pages
 }
 
 /**
  * Every page of a built site, none rendered yet. `built` maps each route
- * pattern to the file the build wrote for it; a bound route instead gets a page
- * per id in `ids`. A dynamic route that isn't bound to a collection can't be
+ * pattern to the files the build wrote for it, which are one per locale for a
+ * pattern with a `lang` param. A bound route instead gets its pages from the
+ * ids in `ids`. A dynamic route that isn't bound to a collection can't be
  * rendered by the editor, so it's returned in `unbound` instead.
  */
 export function listPages(
-  built: Record<string, string>,
+  built: Record<string, string[]>,
   bindings: Record<string, RouteBinding>,
   ids: Record<string, string[]>,
+  i18n?: I18n,
 ): { pages: Record<string, Page>; unbound: string[] } {
   const pages: Record<string, Page> = {}
   const unbound: string[] = []
-  for (const [pattern, file] of Object.entries(built)) {
+  for (const [pattern, files] of Object.entries(built)) {
     const template = templateId(pattern)
     const binding = bindings[template]
     if (binding)
-      for (const id of ids[binding.collection] ?? []) {
-        const page = bindRoute(template, binding, id)
-        pages[page.path] = unrendered(
-          template,
-          page.file,
-          entryKey(binding.collection, id),
-        )
+      for (const id of ids[binding.collection] ?? [])
+        Object.assign(pages, bindRoute(template, binding, id, i18n))
+    else if (template.includes('[')) unbound.push(pattern)
+    else
+      for (const file of files) {
+        if (!i18n) {
+          pages[template] = unrendered(template, file)
+          continue
+        }
+        // A pattern without a `lang` param is one page, whose locale is in
+        // its path if anywhere, like `/es/about`.
+        const localized = hasLangParam(pattern)
+        const locale = localeOf(i18n, localized ? file : pattern)
+        const path = localized ? localizePath(i18n, template, locale) : pattern
+        pages[path] = unrendered(template, file, undefined, locale)
       }
-    else if (pattern.includes('[')) unbound.push(pattern)
-    else pages[pattern] = unrendered(template, file)
   }
   return { pages, unbound }
 }
+
+/** The binding's file without the locale the template pass built it in. */
+export const unlocalizedBinding = (
+  binding: RouteBinding,
+  pattern: string,
+  i18n: I18n | undefined,
+): RouteBinding =>
+  i18n && hasLangParam(pattern)
+    ? { ...binding, file: unlocalizeFile(i18n, binding.file), localized: true }
+    : binding
 
 export const ownPages = (routes: Routes, key: string) =>
   Object.keys(routes.pages).filter((path) => routes.pages[path].entry === key)

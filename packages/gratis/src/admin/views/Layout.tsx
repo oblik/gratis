@@ -7,6 +7,7 @@ import {
 import { useState } from 'react'
 
 import { renderAll } from '../../core/save.ts'
+import { LocaleProvider, LocaleSwitcher } from '../locale.tsx'
 import { isLocal, logOut } from '../session.ts'
 import { Button } from '../ui/Button.tsx'
 import { ExternalIcon } from '../ui/icons.tsx'
@@ -46,7 +47,7 @@ export function Layout() {
   }
 
   return (
-    <>
+    <LocaleProvider i18n={site.schema.i18n}>
       <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 pb-3 dark:border-gray-700">
         <Link to="/" className="mr-auto text-xl font-semibold">
           Gratis
@@ -58,6 +59,7 @@ export function Layout() {
         >
           View site <ExternalIcon />
         </a>
+        <LocaleSwitcher />
         {!isLocal() && (
           <Button onClick={rerender} disabled={busy}>
             Re-render everything
@@ -76,7 +78,7 @@ export function Layout() {
       </header>
       <Status message={message} />
       <Outlet />
-    </>
+    </LocaleProvider>
   )
 }
 

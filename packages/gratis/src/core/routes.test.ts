@@ -7,6 +7,7 @@ import {
   listPages,
   ownPages,
   routesJson,
+  unlocalizedBinding,
   type Page,
   type Routes,
 } from './routes.ts'
@@ -22,9 +23,9 @@ const bindings = {
 test('listPages gives a page per static route and per entry of a bound route', () => {
   const { pages, unbound } = listPages(
     {
-      '/': 'index.html',
-      '/blog/[slug]': 'blog/gratis-placeholder-posts/index.html',
-      '/tags/[tag]': 'tags/x/index.html',
+      '/': ['index.html'],
+      '/blog/[slug]': ['blog/gratis-placeholder-posts/index.html'],
+      '/tags/[tag]': ['tags/x/index.html'],
     },
     bindings,
     { posts: ['a', 'b'] },
@@ -52,6 +53,71 @@ test('listPages gives a page per static route and per entry of a bound route', (
     },
   })
   expect(unbound).toStrictEqual(['/tags/[tag]'])
+})
+
+const i18n = {
+  locales: ['en', 'es'],
+  defaultLocale: 'en',
+  prefixDefaultLocale: false,
+}
+
+test('a route with a lang param gives a page per locale, and one without is in the locale of its path', () => {
+  const { pages } = listPages(
+    {
+      '/[...lang]': ['index.html', 'es/index.html'],
+      '/[...lang]/blog/[slug]': ['blog/gratis-placeholder-posts/index.html'],
+      '/es/contacto': ['es/contacto/index.html'],
+      '/about': ['about/index.html'],
+    },
+    {
+      '/blog/[slug]': { ...bindings['/blog/[slug]'], localized: true },
+    },
+    { posts: ['a'] },
+    i18n,
+  )
+  const summary = Object.fromEntries(
+    Object.entries(pages).map(([path, { template, file, locale }]) => [
+      path,
+      [template, file, locale],
+    ]),
+  )
+  expect(summary).toStrictEqual({
+    '/': ['/', 'index.html', 'en'],
+    '/es': ['/', 'es/index.html', 'es'],
+    '/blog/a': ['/blog/[slug]', 'blog/a/index.html', 'en'],
+    '/es/blog/a': ['/blog/[slug]', 'es/blog/a/index.html', 'es'],
+    '/es/contacto': ['/es/contacto', 'es/contacto/index.html', 'es'],
+    '/about': ['/about', 'about/index.html', 'en'],
+  })
+  expect(
+    Object.keys(
+      entryPages(
+        { '/blog/[slug]': { ...bindings['/blog/[slug]'], localized: true } },
+        'posts',
+        'c',
+        { ...i18n, prefixDefaultLocale: true },
+      ),
+    ),
+  ).toStrictEqual(['/en/blog/c', '/es/blog/c'])
+})
+
+test('unlocalizedBinding drops the locale the template pass built a localized route in', () => {
+  const binding = {
+    collection: 'posts',
+    param: 'slug',
+    file: 'en/blog/[slug]/index.html',
+  }
+  expect(
+    unlocalizedBinding(binding, '/[lang]/blog/[slug]', {
+      ...i18n,
+      prefixDefaultLocale: true,
+    }),
+  ).toStrictEqual({
+    ...binding,
+    file: 'blog/[slug]/index.html',
+    localized: true,
+  })
+  expect(unlocalizedBinding(binding, '/blog/[slug]', i18n)).toBe(binding)
 })
 
 test('entryPages gives a new entry one page per route bound to its collection', () => {

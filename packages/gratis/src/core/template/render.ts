@@ -1,4 +1,5 @@
 import { entryKey, parseKey, type EntryKey } from '../bucket.ts'
+import { localePrefix, localize, type I18n } from '../locale.ts'
 import { queryFields, runQuery, type QueryEntry } from './query.ts'
 import {
   formatValue,
@@ -68,33 +69,51 @@ function* descendants(root: Node): Generator<Node> {
   }
 }
 
+/** A collection's entries, their fields in `locale` so queries compare those. */
 const collectionEntries = (
   content: Content,
   collection: string,
+  inLocale: (value: unknown) => unknown,
 ): QueryEntry[] =>
   Object.keys(content)
     .filter(
       (key) => parseKey(key).collection === collection && key.includes('/'),
     )
-    .map((key) => ({ id: parseKey(key).id!, fields: content[key] }))
+    .map((key) => ({
+      id: parseKey(key).id!,
+      fields: mapValues(content[key], inLocale),
+    }))
 
-/**
- * `entry` is the page's own entry, which `route` sentinels read. The output is
- * the same in the browser and in Node, with jsdom's DOMParser.
- */
+export interface RenderOptions {
+  content: Content
+  /** The page's own entry, which `route` sentinels read. */
+  entry?: string
+  /** The page's locale, set when the site has `i18n`. */
+  locale?: string
+  i18n?: I18n
+}
+
+/** The output is the same in the browser and in Node, with jsdom's DOMParser. */
 export function render(
   template: string,
-  { content, entry }: { content: Content; entry?: string },
+  { content, entry, locale, i18n }: RenderOptions,
   { DOMParser }: Dom,
 ): { html: string; deps: Deps } {
   const doc = new DOMParser().parseFromString(template, 'text/html')
   const entries = new Set<string>(entry ? [entry] : [])
   const collections: Record<string, Set<string>> = {}
+  const inLocale = (value: unknown) =>
+    i18n && locale ? localize(value, locale, i18n) : value
+  const page = {
+    locale: locale ?? '',
+    prefix: i18n && locale ? localePrefix(i18n, locale) : '',
+  }
 
   // `item` is the entry key of the current `each` item, and `own` the one
   // `route` sentinels read, which is the page's own entry except in a list in
   // an island's props.
   const read = (ref: ValueRef, item?: string, own = entry): unknown => {
+    if (ref.scope === 'page') return page[ref.field]
     let key: string
     if (ref.scope === 'entry') key = ref.key
     else if (ref.scope === 'route') {
@@ -109,7 +128,7 @@ export function render(
     }
     entries.add(key)
     if (ref.field === 'id') return parseKey(key).id
-    return content[key]?.[ref.field]
+    return inLocale(content[key]?.[ref.field])
   }
   const text = (value: unknown) => (value == null ? '' : String(value))
 
@@ -117,13 +136,14 @@ export function render(
   const matches = ({ collection, query }: ListRef) => {
     collections[collection] ??= new Set()
     for (const field of queryFields(query)) collections[collection].add(field)
-    return runQuery(collectionEntries(content, collection), query).map(
-      ({ id }) => {
-        const key = entryKey(collection, id)
-        entries.add(key)
-        return key
-      },
-    )
+    return runQuery(
+      collectionEntries(content, collection, inLocale),
+      query,
+    ).map(({ id }) => {
+      const key = entryKey(collection, id)
+      entries.add(key)
+      return key
+    })
   }
 
   // The start markers of `kind` under `root`, in document order.

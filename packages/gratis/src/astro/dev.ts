@@ -37,10 +37,10 @@ export function devBackend({
   const routes: Routes = { pages: {}, _pending: [] }
   const memory = memoryBackend({ [ROUTES]: routesJson(routes) })
   const content = repoContent(root, () => state().collections)
-  const schema = (): Schema => ({
-    collections: state().collections,
-    bindings: {},
-  })
+  const schema = (): Schema => {
+    const { collections, i18n } = state()
+    return { collections, bindings: {}, ...(i18n && { i18n }) }
+  }
   const isContent = (key: string) => parseContentKey(key) != null
 
   async function readAdmin(path: string) {

@@ -1,5 +1,6 @@
 export { defineCollection, file, glob } from './collection.ts'
 export { boolean, text } from './fields.ts'
 export { getCollection, getEntry } from './getters.ts'
+export { currentLocale, localePath, locales } from './locales.ts'
 export { default as Each } from './Each.astro'
 export { default as If } from './If.astro'
