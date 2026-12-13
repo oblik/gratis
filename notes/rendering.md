@@ -29,11 +29,14 @@ In the real build and in dev, the getters return the real values and the output 
 
 - `{{gratis:entry:site:title}}` for a single, or a `getEntry` with a literal id.
 - `{{gratis:route:title}}` for the page's own entry.
-- `{{gratis:item:name}}` inside an `Each`.
+- `{{gratis:item:name}}` inside an `Each`, and `{{gratis:item1:name}}` inside an `Each` inside that one. The depth counts from the outermost, so a nested loop can still read its parent's item.
+- `{{gratis:route:author.name}}` through a reference: the renderer looks up the referenced entry, and the page depends on it.
 
 A sentinel goes anywhere an expression goes (text, attributes, `<title>`, template literals), and Astro's escaping doesn't change it.
 
-`Each` and `If` are components because a list item and a conditional block need an element boundary that a string can't express; they wrap their children in comment pairs, and an `Each` over a query carries the query in its marker, so the renderer can evaluate it.
+`Each` and `If` are components because a list item and a conditional block need an element boundary that a string can't express; they wrap their children in comment pairs, and an `Each` over a query carries the query in its marker, so the renderer can evaluate it. An `Each` over a field (a list, or multiple references) carries the field's sentinel instead.
+
+A Markdown field reads as HTML, so it can't be a sentinel in text: `set:html` would put the sentinel in the page as it is, and the renderer would escape the HTML it substitutes. Its stand-in is a comment marker, `<!--gratis:html route:body-->`, which the renderer replaces with the field rendered from Markdown.
 
 How the helpers got here:
 
@@ -86,7 +89,7 @@ Anything derived from a read in JavaScript renders fine in dev and in the build,
 
 - A value transformed in JavaScript, like `post.title.toUpperCase()`.
 - An attribute computed from a field, like `class={post.featured ? 'highlight' : ''}`: Branching on a value must be done with an `If` instead.
-- `.filter()` and `.slice()` after `getCollection`: Queries should go in `getCollection`, which keeps them in the marker and lets the fan-out depend on exactly the fields they touch.
+- `.filter()` and `.slice()` after `getCollection`: Queries should go in `getCollection`, which keeps them in the marker and lets the fan-out depend on exactly the fields they touch. Its result is typed so that those methods are type errors.
 - Sentinels inside `<script>` and `<style>`, because the renderer can't know the escaping rules there.
 
 The build already renders every page in Node and warns when the result differs from the real build, which is the start of turning this rule into a check.

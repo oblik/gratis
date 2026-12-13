@@ -39,6 +39,8 @@ Locally the admin talks to a small HTTP server that implements the S3 subset the
 
 It's HTTP rather than a JavaScript storage interface on purpose: the admin has exactly one code path, and only the endpoint and the credentials differ between a laptop and production. A storage interface with two implementations would leave the production path untested locally. It's a command of Gratis's own rather than `astro preview` because `astro preview` gives integrations no hook and drops the project's Vite plugins.
 
+The S3 subset is pinned down by one set of tests that runs against the emulator and, given a bucket and credentials in the environment, against S3 itself, so the emulator can't drift from it unnoticed. That's how it learned that S3 answers a conditional write to a deleted object with 404 rather than 412.
+
 The tests are the one exception. The save flow's tests run core against the emulator's object layer in process, which is where ETags and conditional writes live, so they need no server and can make any single write fail. A separate test drives the S3 client through the HTTP layer, so the admin's own path stays covered.
 
 ## Deploy and pull
@@ -47,17 +49,18 @@ Once editors have saved, the bucket is the source of truth and the repo copy is 
 
 1. Pulls the content from the bucket into the repo.
 2. Builds.
-3. Uploads `dist/`, except the files editors own: the content, `/uploads/`, and `/_gratis/auth/`. Those are seeded on the first deploy with a conditional write and never replaced after.
+3. Uploads `dist/`, except the files editors own: the content, `/uploads/`, and `/_gratis/auth/`. Content and uploads are seeded with a conditional write, so a deploy adds new ones and never replaces one, and logins are never uploaded at all.
+4. Catches up: an editor may have saved while the build ran, and the upload replaced their pages with ones built from older content, so the pages depending on what changed render again from the bucket's content.
 
 `gratis pull` alone does step 1, so the developer can commit what editors changed. Both are file syncs with the one mapping from `schema.json`; `rclone` could do the same.
 
 ## Setup
 
-`gratis setup` is meant to do, or print exact instructions for, what lives outside the repo (hence setup rather than init):
+`gratis setup` does what lives outside the repo (hence setup rather than init), and every step converges, so running it again repairs rather than duplicates:
 
 1. The bucket, with website hosting, versioning, CORS and a public-read policy.
-2. The IAM users and keys (see [auth](auth.md)).
-3. The first deploy.
-4. A proxied Cloudflare DNS record with Flexible SSL.
+2. With a Cloudflare token, a proxied DNS record and a Configuration Rule setting Flexible SSL for that hostname only, leaving the zone's own mode alone. Without one, it prints the two settings to make by hand.
 
-The scripts in `scripts/` are its prototype. If setup is an hour of console clicking, nobody reaches the "no maintenance forever" part.
+`gratis editor add` makes an IAM user per editor and their login (see [auth](auth.md)), and `teardown` undoes all of it. If setup is an hour of console clicking, nobody reaches the "no maintenance forever" part.
+
+The calls are signed with `aws4fetch`, which the admin already uses, rather than made through the AWS SDK, whose S3 and IAM clients would add about 23 MB to a package that needs a dozen calls.

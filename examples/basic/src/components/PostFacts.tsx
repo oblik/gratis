@@ -1,7 +1,6 @@
 interface Post {
   id: string
   title: string
-  date: string
   featured: boolean
   body: string
 }
@@ -16,9 +15,12 @@ export default function PostFacts({
   title: string
   featured: boolean
   post: Post
-  posts: Post[]
+  posts: readonly Post[]
 }) {
-  const words = post.body.split(/\s+/).filter(Boolean).length
+  const words = post.body
+    .replace(/<[^>]*>/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean).length
   const position = posts.findIndex(({ id }) => id === post.id) + 1
   return (
     <aside className="post-facts">

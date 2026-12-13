@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { access, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,6 +25,7 @@ import {
   type Routes,
 } from '../core/routes.ts'
 import type { RouteBinding, Schema } from '../core/schema.ts'
+import { SITEMAP, sitemapXml } from '../core/sitemap.ts'
 import { render, type Content, type Dom } from '../core/template/render.ts'
 import { hasValues } from '../core/template/sentinels.ts'
 import { folderBackend } from '../emulator/index.ts'
@@ -38,6 +40,19 @@ import {
 export const adminDist = new URL('../../dist/admin/', import.meta.url)
 export const ADMIN_MISSING =
   'the admin SPA is not built; run `pnpm build` in packages/gratis'
+
+/** When the site was built, and from which commit if it's a Git repo. */
+function buildInfo(dir: URL): NonNullable<Routes['build']> {
+  let commit: string | undefined
+  try {
+    commit = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: fileURLToPath(dir),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+  } catch {}
+  return { at: new Date().toISOString(), ...(commit && { commit }) }
+}
 
 async function write(url: URL, text: string | Uint8Array) {
   await mkdir(dirname(fileURLToPath(url)), { recursive: true })
@@ -168,7 +183,13 @@ async function writeRoutes(
   for (const [path, page] of Object.entries(pages)) {
     const { html, deps } = render(
       await readFile(new URL(templateKey(page.template), dir), 'utf8'),
-      { content, entry: page.entry, locale: page.locale, i18n: schema.i18n },
+      {
+        content,
+        entry: page.entry,
+        locale: page.locale,
+        i18n: schema.i18n,
+        collections: schema.collections,
+      },
       { DOMParser },
     )
     const file = await readFile(new URL(page.file, dir), 'utf8').catch(
@@ -181,8 +202,10 @@ async function writeRoutes(
       )
     Object.assign(page, { deps, updated })
   }
-  const routes: Routes = { pages, _pending: [] }
+  const routes: Routes = { build: buildInfo(dir), pages, _pending: [] }
   await write(new URL(ROUTES, dir), routesJson(routes))
+  if (schema.site)
+    await write(new URL(SITEMAP, dir), sitemapXml(routes, schema.site))
   return Object.keys(pages).length
 }
 
@@ -205,8 +228,13 @@ export async function finishBuild({
   const templateRoutes = await buildTemplates(root, scratch)
   const bindings = await writeTemplates(scratch, dir, templateRoutes)
 
-  const { collections, i18n } = state()
-  const schema: Schema = { collections, bindings, ...(i18n && { i18n }) }
+  const { collections, i18n, site } = state()
+  const schema: Schema = {
+    collections,
+    bindings,
+    ...(i18n && { i18n }),
+    ...(site && { site }),
+  }
   await write(new URL(SCHEMA, dir), json(schema))
 
   const repo = repoContent(root, () => schema.collections)

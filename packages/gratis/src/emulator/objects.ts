@@ -72,6 +72,7 @@ export function emulatedStorage(backend: Backend): Storage {
         }
       )
     },
+    getBytes: async (key) => (await objects.get(key))?.body ?? null,
     put: (key, body, { ifMatch, ifNoneMatch } = {}) =>
       objects.put(key, bytes(body), { ifMatch, ifNoneMatch }),
     delete: (key) => objects.delete(key),

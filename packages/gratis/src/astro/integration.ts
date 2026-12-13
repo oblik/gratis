@@ -14,9 +14,21 @@ export default function gratis(): AstroIntegration {
   return {
     name: 'gratis',
     hooks: {
-      'astro:config:setup': ({ config, updateConfig, addMiddleware }) => {
+      'astro:config:setup': ({
+        config,
+        updateConfig,
+        addMiddleware,
+        logger,
+      }) => {
         root = config.root
         state().i18n = i18nOf(config.i18n)
+        state().site = config.site
+        if (config.integrations.some(({ name }) => name === '@astrojs/sitemap'))
+          logger.warn(
+            "@astrojs/sitemap's sitemap goes stale once an editor adds or removes a page; remove it, since Gratis writes sitemap.xml whenever `site` is set",
+          )
+        else if (!config.site)
+          logger.info('set `site` in the Astro config to get a sitemap.xml')
         addMiddleware({
           entrypoint: new URL('./middleware.ts', import.meta.url),
           order: 'pre',
@@ -44,6 +56,7 @@ export default function gratis(): AstroIntegration {
           if (
             list ||
             path.startsWith('/_gratis/') ||
+            path.startsWith('/uploads/') ||
             path === '/admin' ||
             path.startsWith('/admin/')
           )

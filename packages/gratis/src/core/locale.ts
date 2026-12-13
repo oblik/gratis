@@ -3,7 +3,7 @@
 // `prefixDefaultLocale` is set. A localized field holds a map from locale to
 // value, and every other field holds a plain value.
 
-import type { Collection, Fields } from './schema.ts'
+import type { Field, Fields } from './schema.ts'
 
 export interface I18n {
   locales: string[]
@@ -50,8 +50,9 @@ export function unlocalizeFile(i18n: I18n, file: string) {
 }
 
 /**
- * A plain object in content is a locale map, because every other value is a
- * string, a boolean or a list.
+ * A plain object in a field is a locale map, because every other value is a
+ * string, a boolean or a list. A list's items are plain objects too, but they
+ * are never a field's value on their own.
  */
 export const isLocaleMap = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -75,7 +76,7 @@ export function localize(value: unknown, locale: string, i18n: I18n) {
  * field's `localized` or the site's locales change after content was written.
  */
 export function editableFields(
-  { fields }: Collection,
+  fields: Record<string, Field>,
   values: Fields,
   i18n: I18n | undefined,
 ): Fields {
@@ -83,7 +84,11 @@ export function editableFields(
   const result: Fields = { ...values }
   for (const [key, field] of Object.entries(fields)) {
     const value = values[key]
-    if (field.type === 'text' && field.localized) {
+    if (field.type === 'list' && Array.isArray(value))
+      result[key] = value.map((item) =>
+        isLocaleMap(item) ? editableFields(field.fields, item, i18n) : item,
+      )
+    else if (field.localized) {
       if (!isLocaleMap(value))
         result[key] = value == null ? {} : { [i18n.defaultLocale]: value }
     } else if (isLocaleMap(value)) result[key] = value[i18n.defaultLocale]

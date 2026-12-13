@@ -4,23 +4,22 @@
 import { useBlocker } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 
-import { editableFields, isLocaleMap, type I18n } from '../../core/locale.ts'
+import { editableFields } from '../../core/locale.ts'
 import type { OnPage } from '../../core/save.ts'
 import {
   equal,
   validate,
   type Collection,
-  type Field,
   type Fields,
 } from '../../core/schema.ts'
 import type { Entry } from '../../core/site.ts'
 import { ConflictError } from '../../core/storage.ts'
-import { Button } from '../ui/Button.tsx'
+import { FieldInput } from '../fields/FieldInput.tsx'
+import { FormLayout } from '../fields/FormLayout.tsx'
 import { useEditingLocale } from '../locale.tsx'
-import { Checkbox } from '../ui/Checkbox.tsx'
+import { Button } from '../ui/Button.tsx'
 import { Dialog } from '../ui/Dialog.tsx'
 import { Status, type StatusMessage } from '../ui/Status.tsx'
-import { TextField } from '../ui/TextField.tsx'
 
 export interface EntryFormProps {
   title: string
@@ -59,12 +58,12 @@ export function EntryForm({
   actions,
   requireChanges = true,
 }: EntryFormProps) {
-  const { i18n, locale } = useEditingLocale()
+  const { i18n } = useEditingLocale()
   // In the shape the schema says, so an entry written before a field became
   // localized is a map from the start, rather than a change.
   const editable = (entry: Entry): Entry => ({
     ...entry,
-    fields: editableFields(collection, entry.fields, i18n),
+    fields: editableFields(collection.fields, entry.fields, i18n),
   })
   const [base, setBase] = useState(() => editable(entry))
   const [draft, setDraft] = useState(() => editable(entry).fields)
@@ -141,18 +140,22 @@ export function EntryForm({
     <form onSubmit={submit} className="grid gap-4">
       <h2 className="text-lg font-semibold">{title}</h2>
       {header}
-      {Object.entries(collection.fields).map(([name, field]) => (
-        <FieldInput
-          key={name}
-          field={field}
-          value={draft[name]}
-          saved={base.fields[name]}
-          error={errors[name]}
-          onChange={(value) => edit(name, value)}
-          i18n={i18n}
-          locale={locale}
-        />
-      ))}
+      <FormLayout
+        collection={collection}
+        errors={errors}
+        field={(name) =>
+          collection.fields[name] && (
+            <FieldInput
+              key={name}
+              field={collection.fields[name]}
+              value={draft[name]}
+              saved={base.fields[name]}
+              error={errors[name]}
+              onChange={(value) => edit(name, value)}
+            />
+          )
+        }
+      />
       <div className="flex items-center gap-3">
         <Button
           type="submit"
@@ -178,72 +181,5 @@ export function EntryForm({
         </div>
       </Dialog>
     </form>
-  )
-}
-
-/**
- * A localized field shows and edits its value in `locale`. Clearing a
- * translation other than the default locale's removes it, so the page falls
- * back to the default locale's value, which the empty field shows as its
- * placeholder.
- */
-function FieldInput({
-  field,
-  value,
-  saved,
-  error,
-  onChange,
-  i18n,
-  locale,
-}: {
-  field: Field
-  value: unknown
-  saved: unknown
-  error?: string
-  onChange(value: unknown): void
-  i18n?: I18n
-  locale: string
-}) {
-  if (field.type === 'boolean')
-    return (
-      <Checkbox
-        label={field.label}
-        checked={value === true}
-        onChange={onChange}
-        dirty={!equal(value, saved)}
-        error={error}
-      />
-    )
-  const text = (value: unknown) => (value == null ? '' : String(value))
-  if (i18n && field.localized && isLocaleMap(value)) {
-    const translations = isLocaleMap(saved) ? saved : {}
-    const fallback = locale !== i18n.defaultLocale
-    return (
-      <TextField
-        label={field.label}
-        locale={locale}
-        multiline={field.multiline}
-        value={text(value[locale])}
-        placeholder={fallback ? text(value[i18n.defaultLocale]) : undefined}
-        onChange={(next) => {
-          const { [locale]: _, ...others } = value
-          onChange(
-            next === '' && fallback ? others : { ...value, [locale]: next },
-          )
-        }}
-        dirty={!equal(value[locale], translations[locale])}
-        error={error}
-      />
-    )
-  }
-  return (
-    <TextField
-      label={field.label}
-      multiline={field.multiline}
-      value={text(value)}
-      onChange={onChange}
-      dirty={!equal(value, saved)}
-      error={error}
-    />
   )
 }

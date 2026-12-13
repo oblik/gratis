@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
-import {
-  currentLocale,
-  i18nOf,
-  localePath,
-  locales,
-  withLocalizedFields,
-} from './locales.ts'
+import { currentLocale, i18nOf, localePath, locales } from './locales.ts'
 import { state } from './state.ts'
 
 beforeEach(() => {
@@ -39,22 +33,5 @@ test("the page's locale and its paths are sentinels in the template pass", async
     process.env.GRATIS_MODE = 'template'
     expect(currentLocale()).toBe('{{gratis:page:locale}}')
     expect(localePath('/blog/')).toBe('{{gratis:page:prefix}}/blog/')
-  })
-})
-
-test("an entry's localized fields are read in the locale of the page reading them", async () => {
-  // Like an entry that getStaticPaths passes as a prop, outside any page.
-  const post = withLocalizedFields(
-    { id: 'a' },
-    { title: { en: 'Hello', es: 'Hola' }, date: '2026-01-01' },
-  ) as Record<string, unknown>
-  expect(post.title).toBe('Hello')
-  await state().locale.run('es', async () => {
-    await Promise.resolve()
-    expect({ ...post }).toStrictEqual({
-      id: 'a',
-      title: 'Hola',
-      date: '2026-01-01',
-    })
   })
 })

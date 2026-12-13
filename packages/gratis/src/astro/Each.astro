@@ -2,7 +2,7 @@
 import { eachBlock } from './template-mode.ts'
 
 interface Props<T> {
-  of: T[] | undefined
+  of: Iterable<T> | undefined
   children: (item: T) => unknown
 }
 
@@ -10,9 +10,13 @@ interface Props<T> {
 // markers.
 const { of } = Astro.props
 const block = eachBlock(of)
-const items = block ? block.items : (of ?? [])
+const items = block ? block.items : [...(of ?? [])]
 const rendered = await Promise.all(
-  items.map((item) => Astro.slots.render('default', [item])),
+  items.map((item) =>
+    block
+      ? block.render(() => Astro.slots.render('default', [item]))
+      : Astro.slots.render('default', [item]),
+  ),
 )
 ---
 

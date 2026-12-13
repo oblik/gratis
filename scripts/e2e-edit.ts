@@ -15,15 +15,22 @@ import {
   createCache,
   createStorage,
 } from '../packages/gratis/src/core/storage.ts'
-import { env, websiteOrigin } from './config.ts'
 
-const origin = process.argv[2] ?? websiteOrigin
+const {
+  GRATIS_SITE = 'demo.gratis.build',
+  AWS_REGION,
+  GRATIS_EDITOR_PASSWORD,
+} = process.env
+if (!GRATIS_EDITOR_PASSWORD) throw new Error('set GRATIS_EDITOR_PASSWORD')
+const origin =
+  process.argv[2] ??
+  `http://${GRATIS_SITE}.s3-website.${AWS_REGION}.amazonaws.com`
 const { DOMParser } = new JSDOM('').window
 
 const blob = (await (
   await fetch(`${origin}/_gratis/auth/admin.json`)
 ).json()) as AuthBlob
-const keys = await decryptCredentials(blob, env('GRATIS_EDITOR_PASSWORD'))
+const keys = await decryptCredentials(blob, GRATIS_EDITOR_PASSWORD)
 const storage = createStorage({ ...blob.storage, ...keys })
 const load = () => loadSite(createCache(storage), { DOMParser })
 

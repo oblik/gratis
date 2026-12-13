@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 
 import {
+  planCatchUp,
   planCreate,
   planDelete,
   planRender,
@@ -119,4 +120,39 @@ test('rendering writes nothing and renders every page by default', () => {
     render: ['/', '/about', '/blog/a'],
   })
   expect(planRender(site, []).render).toStrictEqual([])
+})
+
+test('catching up adds and removes pages, and renders what depends on each change', () => {
+  const edit = planCatchUp({ ...site, entries: { posts: ['a', 'b'] } }, [
+    { key: 'posts/b', after: { title: 'B' } },
+    { key: 'site', before: { title: 'S' }, after: { title: 'T' } },
+  ])
+  expect(Object.keys(edit.pages!)).toStrictEqual([
+    '/',
+    '/about',
+    '/blog/a',
+    '/blog/b',
+  ])
+  expect(edit.render.sort()).toStrictEqual([
+    '/',
+    '/about',
+    '/blog/a',
+    '/blog/b',
+  ])
+
+  const deleted = planCatchUp(site, [
+    { key: 'posts/a', before: { title: 'A' } },
+  ])
+  expect(Object.keys(deleted.pages!)).toStrictEqual(['/', '/about'])
+  expect(deleted.remove).toStrictEqual(['blog/a/index.html'])
+  expect(deleted.render).toStrictEqual(['/'])
+
+  const date = planCatchUp(site, [
+    {
+      key: 'posts/a',
+      before: { title: 'A', date: '1' },
+      after: { title: 'A', date: '2' },
+    },
+  ])
+  expect(date.render.sort()).toStrictEqual(['/', '/blog/a'])
 })

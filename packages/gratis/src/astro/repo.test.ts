@@ -28,6 +28,13 @@ const collections: Record<string, Collection> = {
     source: 'src/data/tags.json',
     fields: {},
   },
+  notes: {
+    single: false,
+    label: 'Notes',
+    source: 'src/data/notes/',
+    format: 'markdown',
+    fields: {},
+  },
 }
 const text = (bytes: Uint8Array | null) =>
   bytes && new TextDecoder().decode(bytes)
@@ -161,5 +168,37 @@ test('a shared file must be an object keyed by valid ids', async () => {
   await writeFile(file, '{"Road Trips":{}}')
   await expect(repo.list('_gratis/content/')).rejects.toThrow(
     /"Road Trips" in .* isn't a valid id/,
+  )
+})
+
+test('a Markdown file is its frontmatter and its body, and writes back the same way', async () => {
+  await mkdir(join(dir, 'src/data/notes'), { recursive: true })
+  await writeFile(
+    join(dir, 'src/data/notes/first.md'),
+    '---\ntitle: First --- one\ndate: 2026-01-02\ntags:\n  - a\n---\n\n# Hi\n\nText.\n',
+  )
+  await writeFile(join(dir, 'src/data/notes/bare.md'), 'Just a body.\n')
+  expect(await repo.list('_gratis/content/notes/')).toStrictEqual([
+    '_gratis/content/notes/bare.json',
+    '_gratis/content/notes/first.json',
+  ])
+  expect(
+    JSON.parse(text(await repo.read('_gratis/content/notes/first.json'))!),
+  ).toStrictEqual({
+    title: 'First --- one',
+    date: '2026-01-02',
+    tags: ['a'],
+    body: '# Hi\n\nText.\n',
+  })
+  expect(
+    JSON.parse(text(await repo.read('_gratis/content/notes/bare.json'))!),
+  ).toStrictEqual({ body: 'Just a body.\n' })
+
+  await repo.write(
+    '_gratis/content/notes/new.json',
+    bytes(JSON.stringify({ title: 'New', body: 'Hello.\n' })),
+  )
+  expect(await readFile(join(dir, 'src/data/notes/new.md'), 'utf8')).toBe(
+    '---\ntitle: New\n---\n\nHello.\n',
   )
 })

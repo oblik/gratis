@@ -22,6 +22,7 @@ export const ROUTES = '_gratis/routes.json'
 export const CONTENT = '_gratis/content/'
 export const TEMPLATES = '_gratis/templates/'
 export const AUTH = '_gratis/auth/'
+export const UPLOADS = 'uploads/'
 
 export const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
 

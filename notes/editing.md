@@ -22,7 +22,9 @@ Creating an entry:
 
 Deleting is the reverse; the admin lists the pages that reference the entry before confirming, and those then render the reference as nothing. Fan-out is exact and accepted as overhead: a sitewide field re-renders every page, which for sites this size is a few seconds in a browser tab.
 
-Uploads are plain puts to `/uploads/` under a unique name, so a replaced image never collides with a cached one.
+Uploads are plain puts to `/uploads/` under a name with a hash of the bytes, so a replaced image never collides with a cached one and they're cached forever. The browser converts images to WebP and scales them to at most 2400 pixels first, because an editor's 12 MB phone photo is the most likely way for a tiny site to become slow. Thumbnails per size were left out: one sensible size covers sites like these, and `srcset` variants would make an upload a set of files to keep together.
+
+Renaming an entry is a create, a save of every entry that references it, and a delete, in that order, so a tab that dies halfway leaves both entries rather than a dangling reference.
 
 ## Without transactions
 
@@ -30,6 +32,6 @@ Uploads are plain puts to `/uploads/` under a unique name, so a replaced image n
 - The pending list above covers a tab that dies mid-save.
 - Re-render everything: a button regenerates every page listed in `routes.json`, dependencies included. Any corruption from a renderer bug is fixed by the editor alone: revert the content change that triggered it and press the button.
 - S3 versioning is on, so every overwrite is recoverable.
-- Deploys pull first, never overwrite editor-owned files, and re-render pages whose dependencies changed while the build ran.
+- Deploys pull first and never overwrite editor-owned files. Then they compare the content the build used with the bucket's, and re-render, through the same plan as a save, the pages whose content an editor changed while the build ran, since the upload replaced them with pages built from the older content.
 
 The renderer is the one piece of code that can corrupt a site. Purity, versioning and the button are what bound that risk.

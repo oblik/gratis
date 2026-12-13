@@ -4,7 +4,13 @@ import { expect, test } from 'vitest'
 import { blog, bucket } from '../emulator/fixtures.ts'
 import { emulatedStorage, memoryBackend } from '../emulator/index.ts'
 import type { Routes } from './routes.ts'
-import { createEntry, deleteEntry, renderPending, saveEntry } from './save.ts'
+import {
+  createEntry,
+  deleteEntry,
+  renameEntry,
+  renderPending,
+  saveEntry,
+} from './save.ts'
 import { loadSite, readEntry } from './site.ts'
 import { ConflictError, createCache } from './storage.ts'
 
@@ -202,4 +208,33 @@ test('a delete that fails keeps the entry and its pages', async () => {
   expect(Object.keys(routes(backend).pages)).toStrictEqual(['/', '/blog/a'])
   expect(Object.keys(site.routes.pages)).toStrictEqual(['/', '/blog/a'])
   expect(site.entries.posts).toStrictEqual(['a'])
+})
+
+test('renaming an entry moves it and its page, and repoints references to it', async () => {
+  const backend = blog()
+  const schema = JSON.parse(text(backend, '_gratis/schema.json'))
+  schema.collections.site.fields.pick = {
+    type: 'reference',
+    label: 'Pick',
+    collection: 'posts',
+  }
+  backend.objects.set(
+    '_gratis/schema.json',
+    new TextEncoder().encode(JSON.stringify(schema)),
+  )
+  backend.objects.set(
+    '_gratis/content/site.json',
+    new TextEncoder().encode('{"title":"Blog","pick":"a"}'),
+  )
+  const site = await open(backend)
+  const pages = await renameEntry(site, 'posts/a', 'z')
+  expect(pages).toContain('/blog/z')
+  expect(backend.objects.has('_gratis/content/posts/a.json')).toBe(false)
+  expect(backend.objects.has('blog/a/index.html')).toBe(false)
+  expect(JSON.parse(text(backend, '_gratis/content/posts/z.json')).title).toBe(
+    'A',
+  )
+  expect(JSON.parse(text(backend, '_gratis/content/site.json')).pick).toBe('z')
+  expect(Object.keys(routes(backend).pages)).toStrictEqual(['/', '/blog/z'])
+  expect(text(backend, 'index.html')).toMatch(/href="\/blog\/z\/"/)
 })

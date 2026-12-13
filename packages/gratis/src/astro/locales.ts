@@ -38,29 +38,9 @@ export const onRequest: MiddlewareHandler = (context, next) => {
 }
 
 /** The locale of the page being rendered. */
-const pageLocale = () => {
+export const pageLocale = () => {
   const { i18n, locale } = state()
   return i18n && (locale.getStore() ?? i18n.defaultLocale)
-}
-
-/**
- * Adds the fields to `entry` as getters that resolve a localized field when
- * it's read rather than now, because a page may get its entry from
- * getStaticPaths, which runs before any page and so outside every page's
- * locale.
- */
-export function withLocalizedFields<T extends object>(
-  entry: T,
-  fields: Record<string, unknown>,
-) {
-  const { i18n } = state()
-  if (!isMultilingual(i18n)) return Object.assign(entry, fields)
-  for (const [key, value] of Object.entries(fields))
-    Object.defineProperty(entry, key, {
-      enumerable: true,
-      get: () => localize(value, pageLocale()!, i18n),
-    })
-  return entry
 }
 
 /**

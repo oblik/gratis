@@ -1,6 +1,8 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
 
-import { contentKey, entryKey } from '../../core/bucket.ts'
+import { entryKey } from '../../core/bucket.ts'
+import { useEditingLocale } from '../locale.tsx'
+import { entryTitle } from '../titles.ts'
 import { ChevronIcon } from '../ui/icons.tsx'
 
 const route = getRouteApi('/_app/collections/$name/')
@@ -15,16 +17,8 @@ export function Collection() {
   const { site } = route.useRouteContext()
   const collection = site.schema.collections[name]
   const ids = site.entries[name]
-  // An entry is shown by its first text field, like a title, and its id.
-  const titleField = Object.keys(collection.fields).find(
-    (key) => collection.fields[key].type === 'text',
-  )
-  const title = (id: string) => {
-    const file = site.objects.peek(contentKey(entryKey(name, id)))
-    const value =
-      titleField && file ? JSON.parse(file.text)[titleField] : undefined
-    return typeof value === 'string' && value ? value : id
-  }
+  const { locale } = useEditingLocale()
+  const title = (id: string) => entryTitle(site, name, id, locale)
 
   return (
     <div className="grid gap-4">

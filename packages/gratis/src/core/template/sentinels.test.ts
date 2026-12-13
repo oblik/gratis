@@ -22,7 +22,9 @@ test.each<[ValueRef, string]>([
     '{{gratis:entry:posts/hello:title}}',
   ],
   [{ scope: 'route', field: 'title' }, '{{gratis:route:title}}'],
-  [{ scope: 'item', field: 'id' }, '{{gratis:item:id}}'],
+  [{ scope: 'item', depth: 0, field: 'id' }, '{{gratis:item:id}}'],
+  [{ scope: 'item', depth: 2, field: 'name' }, '{{gratis:item2:name}}'],
+  [{ scope: 'route', field: 'author.name' }, '{{gratis:route:author.name}}'],
   [{ scope: 'page', field: 'locale' }, '{{gratis:page:locale}}'],
   [{ scope: 'page', field: 'prefix' }, '{{gratis:page:prefix}}'],
 ])('%o formats as %s and parses back', (ref, text) => {
@@ -55,7 +57,7 @@ test('replaceValues fills every sentinel in one pass', () => {
 
 test.each<[Marker, string]>([
   [
-    { kind: 'if', value: { scope: 'item', field: 'featured' } },
+    { kind: 'if', value: { scope: 'item', depth: 0, field: 'featured' } },
     '<!--gratis:if item:featured-->',
   ],
   [
@@ -89,12 +91,20 @@ test("a query can't end its comment early", () => {
   expect(parseMarker(comment(html))).toStrictEqual(marker)
 })
 
-test("other comments aren't markers; unknown and unsupported markers throw", () => {
+test("other comments aren't markers, and unknown markers throw", () => {
   expect(parseMarker(' a note ')).toBe(null)
   expect(parseMarker('[if IE]')).toBe(null)
   expect(() => parseMarker('gratis:unless route:x')).toThrow(/unknown marker/)
   expect(() => parseMarker('/gratis:unless')).toThrow(/unknown marker/)
-  expect(() => parseMarker('gratis:each entry:site:nav')).toThrow(
-    /not supported yet/,
+  expect(() => parseMarker('gratis:each entry:site')).toThrow(
+    /malformed sentinel/,
   )
+})
+
+test('an each over a field and a Markdown field parse back', () => {
+  for (const marker of [
+    { kind: 'each', list: { field: { scope: 'route', field: 'tags' } } },
+    { kind: 'html', value: { scope: 'item', depth: 1, field: 'body' } },
+  ] satisfies Marker[])
+    expect(parseMarker(comment(formatMarker(marker)))).toStrictEqual(marker)
 })

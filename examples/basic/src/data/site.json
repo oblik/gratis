@@ -7,8 +7,19 @@
     "en": "A tiny static site, edited from",
     "es": "Un sitio estático diminuto, editado desde"
   },
+  "logo": "/uploads/logo-4f1c2a.svg",
   "builtWith": {
     "en": "Built with",
     "es": "Hecho con"
-  }
+  },
+  "hours": [
+    {
+      "day": { "en": "Monday to Friday", "es": "Lunes a viernes" },
+      "time": "9:00–17:00"
+    },
+    {
+      "day": { "en": "Saturday", "es": "Sábado" },
+      "time": "10:00–14:00"
+    }
+  ]
 }

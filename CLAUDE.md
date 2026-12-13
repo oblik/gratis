@@ -17,7 +17,8 @@ Non-goals:
 
 A pnpm workspace:
 
-- Commands: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, `pnpm run deploy`
+- Commands: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, `pnpm preview`, `pnpm run deploy`, and `pnpm gratis <command>` for the CLI with `.env`
+- `GRATIS_TEST_S3_BUCKET=<bucket> pnpm test` with AWS credentials in the environment also runs the emulator's tests against that bucket, under a throwaway prefix
 - TypeScript only, no plain JavaScript, configs and scripts included. Node runs the `.ts` files as they are, so relative imports keep their `.ts` extension.
 - Tests sit next to their module as `<name>.test.ts` (Vitest). The slower end-to-end ones are in `e2e/`, and only `pnpm test:e2e` runs them.
 - `packages/gratis/src/`:
@@ -26,6 +27,7 @@ A pnpm workspace:
     - `template/sentinels.ts`: the template language
     - `plan.ts`: what an edit changes
     - `save.ts`: carries out a plan
+    - `schema.ts`: fields and their values
   - `emulator/`: the S3 subset the admin uses, for dev, preview and tests
     - `backends.ts`: where the bytes live
     - `objects.ts`: ETags and conditional writes
@@ -34,15 +36,17 @@ A pnpm workspace:
     - `index.ts`: what sites import from `gratis/astro`
     - `integration.ts`: the Astro integration
     - `template-mode.ts`, `build.ts`: the template pass
-    - `cli.ts`: `deploy`, `pull`, `preview`
+    - `cli.ts`: `setup`, `editor`, `deploy`, `pull`, `preview`, `teardown`
+    - `fields.ts`: the field builders sites declare collections with
+    - `setup.ts`, `cloudflare.ts`: what lives outside the repo
   - `admin/`: the React SPA
 - `examples/basic/`: the demo site
-- `scripts/`: set up and tear down AWS and Cloudflare, reading the gitignored `.env`
+- `scripts/e2e-edit.ts`: a save against the live demo bucket, reading the gitignored `.env`
 
 To try the admin without a bucket:
 
 - `pnpm dev`: the demo site with the admin served from source, hot-updating as you edit it; no login, writes `src/data/`
-- `pnpm build`, `pnpm --filter example-basic run deploy`, then `pnpm --filter example-basic preview`: `.gratis/bucket/` as the bucket, log in as `admin` / `gratis-preview`, and `pnpm --filter example-basic pull` brings the edits back
+- `pnpm preview`: the demo site deployed to a fresh `.gratis/bucket/` and served from it, log in as `admin` / `gratis-preview`, and `pnpm --filter example-basic pull` brings the edits back
 
 ## Notes
 
@@ -55,6 +59,7 @@ The approach and why, by topic. Read one when the task touches it. The code is t
 - [editing](notes/editing.md): the save, locking and recovery
 - [localization](notes/localization.md): locale maps per value, routing derived from the layout
 - [auth](notes/auth.md): password-encrypted IAM keys, threat model
+- [glossary](notes/glossary.md): sentinel, scope, template pass and the other terms
 
 Notes stay high-level, with code only to illustrate.
 

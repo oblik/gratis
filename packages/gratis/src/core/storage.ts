@@ -28,6 +28,7 @@ export interface PutOptions {
 
 export interface Storage {
   get(key: string): Promise<StoredObject | null>
+  getBytes(key: string): Promise<Uint8Array | null>
   /** Returns the new ETag. */
   put(
     key: string,
@@ -70,6 +71,13 @@ export function createStorage({
       return { text: await res.text(), etag: res.headers.get('etag')! }
     },
 
+    async getBytes(key) {
+      const res = await aws.fetch(url(key), { cache: 'no-store' })
+      if (res.status === 404) return null
+      if (!res.ok) throw new Error(`GET ${key}: ${res.status}`)
+      return new Uint8Array(await res.arrayBuffer())
+    },
+
     async put(key, body, { type, cacheControl, ifMatch, ifNoneMatch } = {}) {
       const headers: Record<string, string> = {
         'Cache-Control': cacheControl ?? 'no-cache',
@@ -78,7 +86,8 @@ export function createStorage({
       if (ifMatch) headers['If-Match'] = ifMatch
       if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch
       const res = await aws.fetch(url(key), { method: 'PUT', body, headers })
-      if (res.status === 412)
+      // S3 answers an If-Match on a deleted object with 404 rather than 412.
+      if (res.status === 412 || (ifMatch && res.status === 404))
         throw new ConflictError(`${key} changed since it was read`)
       if (!res.ok) throw new Error(`PUT ${key}: ${res.status}`)
       return res.headers.get('etag')!
@@ -124,6 +133,12 @@ export interface Cache {
   /** The cached object, without a request. */
   peek(key: string): StoredObject | null | undefined
   put(key: string, body: string, options?: PutOptions): Promise<string>
+  /** Writes bytes, like an upload, without caching them. */
+  putBytes(
+    key: string,
+    body: Uint8Array<ArrayBuffer>,
+    options?: PutOptions,
+  ): Promise<string>
   delete(key: string): Promise<void>
   list(prefix: string): Promise<string[]>
 }
@@ -141,6 +156,7 @@ export function createCache(storage: Storage): Cache {
       objects.set(key, { text: body, etag })
       return etag
     },
+    putBytes: (key, body, options) => storage.put(key, body, options),
     async delete(key) {
       await storage.delete(key)
       objects.set(key, null)

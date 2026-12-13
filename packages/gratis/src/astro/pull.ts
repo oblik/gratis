@@ -1,6 +1,10 @@
 // A collection's folder is mirrored: entries deleted in the bucket are deleted
 // in the repo too, or the next deploy would seed them again. A single missing
-// from the bucket is left alone.
+// from the bucket is left alone. Uploads are copied into `public/uploads/`
+// when they're missing there: a name is never reused, so one that exists is
+// the same file.
+
+import { access, mkdir, writeFile } from 'node:fs/promises'
 
 import {
   collectionFolder,
@@ -8,6 +12,7 @@ import {
   entryIds,
   entryKey,
   SCHEMA,
+  UPLOADS,
 } from '../core/bucket.ts'
 import type { Schema } from '../core/schema.ts'
 import type { Storage } from '../core/storage.ts'
@@ -43,4 +48,23 @@ export async function pull(
       if (!keys.includes(key)) await repo.remove(key)
     log(`pulled ${name} (${keys.length} entries) -> ${collection.source}`)
   }
+
+  const uploads = new URL(`public/${UPLOADS}`, root)
+  let pulled = 0
+  for (const key of await storage.list(UPLOADS)) {
+    const file = new URL(`public/${key}`, root)
+    if (
+      await access(file).then(
+        () => true,
+        () => false,
+      )
+    )
+      continue
+    const bytes = await storage.getBytes(key)
+    if (!bytes) continue
+    await mkdir(new URL('.', file), { recursive: true })
+    await writeFile(file, bytes)
+    pulled++
+  }
+  if (pulled) log(`pulled ${pulled} upload(s) -> ${uploads.pathname}`)
 }

@@ -1,0 +1,13 @@
+{
+  // The CLI as JavaScript: Node runs a site's dependencies only as JavaScript,
+  // because it doesn't strip types under node_modules.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "src",
+    "outDir": "dist/cli",
+    "types": ["node"]
+  },
+  "include": ["src/astro/cli.ts"]
+}

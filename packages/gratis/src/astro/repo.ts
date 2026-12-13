@@ -1,10 +1,13 @@
 // The repo's content files under the bucket's content keys: with `posts` at
 // `src/data/posts/`, `_gratis/content/posts/hello.json` is
-// `src/data/posts/hello.json`. With `tags` at `src/data/tags.json`,
+// `src/data/posts/hello.json`, or `src/data/posts/hello.md` with the fields in
+// its frontmatter and `body` as its body. With `tags` at `src/data/tags.json`,
 // `_gratis/content/tags/travel.json` is that file's `travel` property: the
-// bucket keeps one object per entry either way.
+// bucket keeps one JSON object per entry either way.
 
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
 import {
   collectionFolder,
@@ -20,10 +23,14 @@ import type { Collection } from '../core/schema.ts'
 import type { Content } from '../core/template/render.ts'
 import { orNull, type Backend } from '../emulator/index.ts'
 
-/** An entry's file, and its property when the file holds a whole collection. */
+/**
+ * An entry's file, and its property when the file holds a whole collection, or
+ * whether it's Markdown.
+ */
 interface Location {
   file: URL
   property?: string
+  markdown?: boolean
 }
 
 const encode = (text: string) => new TextEncoder().encode(text)
@@ -31,6 +38,24 @@ const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 
 const isSharedFile = ({ single, source }: Collection) =>
   !single && !source.endsWith('/')
+
+const extension = (collection: Collection) =>
+  collection.format === 'markdown' ? '.md' : '.json'
+
+const FRONTMATTER = /^---\r?\n(?:([\s\S]*?)\r?\n)?---(?:\r?\n|$)([\s\S]*)$/
+
+/** A Markdown file's entry: its frontmatter's fields, and its body. */
+export function fromMarkdown(text: string): Record<string, unknown> {
+  const match = text.match(FRONTMATTER)
+  const fields = match?.[1] ? (parseYaml(match[1]) ?? {}) : {}
+  const body = match ? match[2].replace(/^\r?\n/, '') : text
+  return { ...fields, body }
+}
+
+export function toMarkdown({ body, ...fields }: Record<string, unknown>) {
+  const yaml = Object.keys(fields).length ? stringifyYaml(fields) : ''
+  return `---\n${yaml}---\n\n${typeof body === 'string' ? body : ''}`
+}
 
 /**
  * A shared file's text, its entries sorted by id like an unsorted query lists
@@ -88,7 +113,10 @@ export function repoContent(
     if (/[/\\]/.test(id)) return undefined
     return isSharedFile(collection)
       ? { file: source, property: id }
-      : { file: new URL(`${id}.json`, source) }
+      : {
+          file: new URL(`${id}${extension(collection)}`, source),
+          markdown: collection.format === 'markdown',
+        }
   }
   const required = (key: string) => {
     const location = locate(key)
@@ -101,7 +129,11 @@ export function repoContent(
     async read(key) {
       const location = locate(key)
       if (!location) return null
-      const { file, property } = location
+      const { file, property, markdown } = location
+      if (markdown) {
+        const text = await orNull(readFile(file, 'utf8'))
+        return text == null ? null : encode(json(fromMarkdown(text)))
+      }
       if (property == null) return orNull(readFile(file))
       const entries = await readShared(file)
       return Object.hasOwn(entries, property)
@@ -109,7 +141,9 @@ export function repoContent(
         : null
     },
     async write(key, body) {
-      const { file, property } = required(key)
+      const { file, property, markdown } = required(key)
+      if (markdown)
+        return writeFileIn(file, toMarkdown(JSON.parse(decode(body))))
       if (property == null) return writeFileIn(file, body)
       const entries = await readShared(file)
       entries[property] = JSON.parse(decode(body))
@@ -138,8 +172,8 @@ export function repoContent(
         const ids = isSharedFile(collection)
           ? Object.keys(await readShared(source))
           : ((await orNull(readdir(source))) ?? [])
-              .filter((file) => file.endsWith('.json'))
-              .map((file) => file.slice(0, -'.json'.length))
+              .filter((file) => file.endsWith(extension(collection)))
+              .map((file) => file.slice(0, -extension(collection).length))
         for (const id of ids) {
           const key = contentKey(entryKey(name, id))
           if (key.startsWith(prefix)) keys.push(key)

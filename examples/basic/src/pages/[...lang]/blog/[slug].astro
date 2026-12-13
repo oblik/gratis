@@ -36,14 +36,23 @@ const posts = await getCollection('posts', { sort: '-date' })
     </p>
     <h1>{post.title}</h1>
     <p>
-      <time datetime={post.date}>{post.date}</time>
+      <time datetime={post.date}>{post.date}</time> · {post.kind}
+      <If when={post.author}>· {post.author?.name}</If>
     </p>
     <If when={post.featured}>
       <p>
         <strong>Featured post</strong>
       </p>
     </If>
-    <p style="white-space: pre-line">{post.body}</p>
+    <If when={post.cover}>
+      <img src={post.cover} alt="" width="64" height="64" />
+    </If>
+    <article set:html={post.body} />
+    <If when={post.tags}>
+      <ul>
+        <Each of={post.tags}>{(tag) => <li>{tag.label}</li>}</Each>
+      </ul>
+    </If>
     <PostFacts
       client:only="react"
       title={post.title}

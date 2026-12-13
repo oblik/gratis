@@ -55,7 +55,7 @@ test('editableFields puts every field in the shape the schema says', () => {
   }
   expect(
     editableFields(
-      collection,
+      collection.fields,
       { title: 'Hi', url: { en: '/en', es: '/es' }, draft: true },
       i18n,
     ),

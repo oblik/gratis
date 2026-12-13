@@ -22,8 +22,12 @@ interface State {
   templateRoutes?: Map<string, URL[]>
   /** Astro's i18n config, read when the integration is set up. */
   i18n?: I18n
+  /** Astro's `site`, the origin the sitemap's URLs start with. */
+  site?: string
   /** The locale of the page being rendered, set by the middleware. */
   locale: AsyncLocalStorage<string>
+  /** How deep in `Each` items the template pass is rendering. */
+  itemDepth?: AsyncLocalStorage<number>
 }
 
 declare global {

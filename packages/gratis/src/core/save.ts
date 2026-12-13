@@ -1,4 +1,4 @@
-import { contentKey, ROUTES, templateKey } from './bucket.ts'
+import { contentKey, parseKey, ROUTES, templateKey } from './bucket.ts'
 import {
   planCreate,
   planDelete,
@@ -8,8 +8,9 @@ import {
   type Write,
 } from './plan.ts'
 import { routesJson, type Routes } from './routes.ts'
-import type { Fields } from './schema.ts'
-import { readContent, required, type Site } from './site.ts'
+import { SITEMAP, sitemapXml } from './sitemap.ts'
+import { renameReferences, type Fields } from './schema.ts'
+import { readContent, readEntry, required, type Site } from './site.ts'
 import { render } from './template/render.ts'
 
 export type OnPage = (path: string) => void
@@ -46,6 +47,7 @@ async function renderPages(site: Site, paths: string[], onPage?: OnPage) {
         entry: page.entry,
         locale: page.locale,
         i18n: site.schema.i18n,
+        collections: site.schema.collections,
       },
       site.dom,
     )
@@ -65,6 +67,7 @@ export async function commit(site: Site, edit: Edit, onPage?: OnPage) {
   const before = site.routes
   const pending = [...new Set([...before._pending, ...edit.render])]
   await putRoutes(site, {
+    ...before,
     pages: edit.pages ?? before.pages,
     _pending: pending,
   })
@@ -75,6 +78,7 @@ export async function commit(site: Site, edit: Edit, onPage?: OnPage) {
     // The queue stays: rendering a page again is harmless.
     if (edit.pages) {
       const restored = {
+        ...before,
         pages: before.pages,
         _pending: pending.filter((path) => path in before.pages),
       }
@@ -86,6 +90,11 @@ export async function commit(site: Site, edit: Edit, onPage?: OnPage) {
   for (const key of edit.remove) await site.objects.delete(key)
   await renderPages(site, pending, onPage)
   await putRoutes(site, { ...site.routes, _pending: [] })
+  // Pages come and go, and every render changes a page's lastmod.
+  if (site.schema.site && pending.length)
+    await site.objects.put(SITEMAP, sitemapXml(site.routes, site.schema.site), {
+      type: 'application/xml',
+    })
   return pending
 }
 
@@ -116,6 +125,36 @@ export const createEntry = (
 
 export const deleteEntry = (site: Site, key: string, onPage?: OnPage) =>
   commit(site, planDelete(site, key), onPage)
+
+/**
+ * Gives an entry a new id, which is a new entry with its fields, and then
+ * points every reference to it at the new one before deleting the old one.
+ * Returns the pages rendered.
+ */
+export async function renameEntry(
+  site: Site,
+  key: string,
+  id: string,
+  onPage?: OnPage,
+) {
+  const { collection, id: from } = parseKey(key)
+  if (from == null) throw new Error(`${key} is a single, which has no id`)
+  const { fields } = await readEntry(site, key)
+  const rendered = new Set(
+    await createEntry(site, collection, id, fields, onPage),
+  )
+  const content = await readContent(site)
+  for (const [other, values] of Object.entries(content)) {
+    const schema = site.schema.collections[parseKey(other).collection]
+    const renamed =
+      schema && renameReferences(schema.fields, values, collection, from, id)
+    if (renamed)
+      for (const path of await saveEntry(site, other, renamed, {}, onPage))
+        rendered.add(path)
+  }
+  for (const path of await deleteEntry(site, key, onPage)) rendered.add(path)
+  return [...rendered]
+}
 
 /** Finishes an interrupted save. */
 export const renderPending = async (site: Site, onPage?: OnPage) =>

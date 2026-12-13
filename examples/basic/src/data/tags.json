@@ -1,0 +1,8 @@
+{
+  "hosting": {
+    "label": { "en": "Hosting", "es": "Alojamiento" }
+  },
+  "serverless": {
+    "label": { "en": "Serverless", "es": "Sin servidores" }
+  }
+}

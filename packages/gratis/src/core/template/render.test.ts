@@ -1,6 +1,7 @@
 import { JSDOM } from 'jsdom'
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
+import type { Collection } from '../schema.ts'
 import type { Query } from './query.ts'
 import { render } from './render.ts'
 import { formatList } from './sentinels.ts'
@@ -26,23 +27,13 @@ test('a missing value renders empty', () => {
   expect(html).toMatch(/<h1><\/h1>/)
 })
 
-test('rejects markers it cannot render yet', () => {
-  expect(() =>
-    render(
-      '<ul><!--gratis:each entry:site:nav--><li></li><!--/gratis:each--></ul>',
-      { content: {} },
-      { DOMParser },
-    ),
-  ).toThrow(/not supported yet/)
-})
-
 const posts = {
   site: { title: 'Blog' },
   'posts/a': { title: 'A', date: '2026-01-01', featured: true },
   'posts/b': { title: 'B <b>', date: '2026-03-01', featured: false },
   'posts/c': { title: 'C', date: '2026-02-01', featured: false },
 }
-const body = (html: string) => html.match(/<body>(.*)<\/body>/)![1]
+const body = (html: string) => html.match(/<body>([\s\S]*)<\/body>/)![1]
 
 test('an each over a query clones its item per entry, in query order, with conditionals per item', () => {
   const list =
@@ -280,4 +271,171 @@ test("fills a page in its locale, falling back to the default locale's value", (
   expect(page('es')).toBe(
     '<html lang="es"><head></head><body><a href="/es/">Bitácora</a><i>Banana</i><i>Manzana</i></body></html>',
   )
+})
+
+describe('fields beyond text', () => {
+  const collections: Record<string, Collection> = {
+    site: {
+      single: true,
+      label: 'Site',
+      source: 'src/data/site.json',
+      fields: {
+        hours: {
+          type: 'list',
+          label: 'Hours',
+          fields: {
+            day: { type: 'text', label: 'Day', localized: true },
+            note: { type: 'markdown', label: 'Note' },
+          },
+        },
+      },
+    },
+    authors: {
+      single: false,
+      label: 'Authors',
+      source: 'src/data/authors/',
+      fields: { name: { type: 'text', label: 'Name' } },
+    },
+    tags: {
+      single: false,
+      label: 'Tags',
+      source: 'src/data/tags.json',
+      fields: { label: { type: 'text', label: 'Label' } },
+    },
+    posts: {
+      single: false,
+      label: 'Posts',
+      source: 'src/data/posts/',
+      fields: {
+        title: { type: 'text', label: 'Title' },
+        body: { type: 'markdown', label: 'Body' },
+        author: { type: 'reference', label: 'Author', collection: 'authors' },
+        tags: {
+          type: 'reference',
+          label: 'Tags',
+          collection: 'tags',
+          multiple: true,
+        },
+      },
+    },
+  }
+  const content = {
+    site: {
+      hours: [
+        { day: { en: 'Mon', es: 'Lun' }, note: '**9**–5' },
+        { day: { en: 'Tue', es: '' }, note: '' },
+      ],
+    },
+    'authors/jo': { name: 'Jo' },
+    'tags/a': { label: 'Alpha' },
+    'tags/b': { label: 'Beta' },
+    'posts/one': {
+      title: 'One',
+      body: '# Hi\n\nSome *text* {{gratis:entry:site:hours}}',
+      author: 'jo',
+      tags: ['b', 'a', 'gone'],
+    },
+    'posts/two': { title: 'Two', body: '', author: '', tags: [] },
+  }
+  const i18n = {
+    locales: ['en', 'es'],
+    defaultLocale: 'en',
+    prefixDefaultLocale: false,
+  }
+
+  test('a reference reads the entry it points to, and an empty one reads nothing', () => {
+    const template = page(
+      '<p>{{gratis:route:author.name}}|{{gratis:route:author.id}}</p>',
+    )
+    const one = render(
+      template,
+      { content, collections, entry: 'posts/one' },
+      { DOMParser },
+    )
+    expect(body(one.html)).toBe('<p>Jo|jo</p>')
+    expect(one.deps.entries).toStrictEqual(['authors/jo', 'posts/one'])
+    const two = render(
+      template,
+      { content, collections, entry: 'posts/two' },
+      { DOMParser },
+    )
+    expect(body(two.html)).toBe('<p>|</p>')
+  })
+
+  test('an each over references lists the entries in the stored order, skipping missing ones', () => {
+    const template = page(
+      '<ul><!--gratis:each route:tags--><li>{{gratis:item:label}}</li><!--/gratis:each--></ul><!--gratis:if route:tags--><p>tagged</p><!--/gratis:if-->',
+    )
+    const one = render(
+      template,
+      { content, collections, entry: 'posts/one' },
+      { DOMParser },
+    )
+    expect(body(one.html)).toBe(
+      '<ul><li>Beta</li><li>Alpha</li></ul><p>tagged</p>',
+    )
+    expect(one.deps.entries).toStrictEqual([
+      'posts/one',
+      'tags/a',
+      'tags/b',
+      'tags/gone',
+    ])
+    const two = render(
+      template,
+      { content, collections, entry: 'posts/two' },
+      { DOMParser },
+    )
+    expect(body(two.html)).toBe('<ul></ul>')
+  })
+
+  test('an each over a list field repeats its items, localized and with Markdown', () => {
+    const template = page(
+      '<dl><!--gratis:each entry:site:hours--><dt>{{gratis:item:day}}</dt><dd><!--gratis:html item:note--></dd><!--/gratis:each--></dl>',
+    )
+    const es = render(
+      template,
+      { content, collections, i18n, locale: 'es' },
+      { DOMParser },
+    )
+    expect(body(es.html)).toBe(
+      '<dl><dt>Lun</dt><dd><p><strong>9</strong>–5</p>\n</dd><dt>Tue</dt><dd></dd></dl>',
+    )
+    expect(es.deps.entries).toStrictEqual(['site'])
+  })
+
+  test('nested eaches read their own item and the ones around them', () => {
+    const template = page(
+      '<!--gratis:each query:posts--><h2>{{gratis:item:title}}</h2><!--gratis:each item:tags--><i>{{gratis:item1:label}} of {{gratis:item:title}}</i><!--/gratis:each--><!--/gratis:each-->',
+    )
+    const { html, deps } = render(
+      template,
+      { content, collections },
+      { DOMParser },
+    )
+    expect(body(html)).toBe(
+      '<h2>One</h2><i>Beta of One</i><i>Alpha of One</i><h2>Two</h2>',
+    )
+    expect(deps.collections).toStrictEqual({ posts: [] })
+  })
+
+  test('a Markdown field becomes elements, whose text is never read for sentinels', () => {
+    const template = page('<article><!--gratis:html route:body--></article>')
+    const { html } = render(
+      template,
+      { content, collections, entry: 'posts/one' },
+      { DOMParser },
+    )
+    expect(body(html)).toBe(
+      '<article><h1>Hi</h1>\n<p>Some <em>text</em> {{gratis:entry:site:hours}}</p>\n</article>',
+    )
+  })
+
+  test('a Markdown field in an island’s props is its HTML', () => {
+    const { html } = render(
+      island({ body: [0, '<!--gratis:html route:body-->'] }),
+      { content, collections, entry: 'posts/two' },
+      { DOMParser },
+    )
+    expect(props(html)).toStrictEqual({ body: [0, ''] })
+  })
 })

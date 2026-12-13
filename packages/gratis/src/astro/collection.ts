@@ -6,9 +6,12 @@ import { z } from 'astro/zod'
 import { parseKey } from '../core/bucket.ts'
 import type { Collection } from '../core/schema.ts'
 import {
-  isLocalized,
-  zodSchemas,
-  type FieldConfig,
+  compileField,
+  flatFields,
+  layoutOf,
+  readable,
+  zodOf,
+  type SchemaConfig,
   type Shape,
 } from './fields.ts'
 import { i18nOf } from './locales.ts'
@@ -18,10 +21,15 @@ import { anyFields, isTemplateMode, singleEntry } from './template-mode.ts'
 
 export const file = (path: string) => ({ kind: 'file' as const, path })
 
+/** One file per entry: JSON, or Markdown with the fields in its frontmatter. */
 export function glob({ pattern, base }: { pattern: string; base: string }) {
-  if (pattern !== '*.json')
-    throw new Error('gratis: glob() supports only the pattern *.json so far')
-  return { kind: 'glob' as const, base }
+  if (pattern !== '*.json' && pattern !== '*.md')
+    throw new Error('gratis: glob() supports only the patterns *.json and *.md')
+  return {
+    kind: 'glob' as const,
+    base,
+    format: pattern === '*.md' ? ('markdown' as const) : undefined,
+  }
 }
 
 /**
@@ -30,20 +38,23 @@ export function glob({ pattern, base }: { pattern: string; base: string }) {
  */
 let defineCalls = 0
 
-const readable = (key: string) =>
-  key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
-
-export function defineCollection<F extends Record<string, FieldConfig>>({
+export function defineCollection<S extends SchemaConfig>({
   single = false,
   loader,
-  schema: fields,
+  schema: declared,
 }: {
   single?: boolean
   loader: ReturnType<typeof file> | ReturnType<typeof glob>
-  schema: F
+  schema: S
 }) {
   if (single && loader.kind !== 'file')
     throw new Error('gratis: a single needs file()')
+  const fields = flatFields(declared)
+  const format = loader.kind === 'glob' ? loader.format : undefined
+  if (format === 'markdown' && fields.body?.type !== 'markdown')
+    throw new Error(
+      'gratis: a collection of Markdown files needs a `body: markdown()` field, for the body',
+    )
   const position = defineCalls++
   const source =
     loader.kind === 'file' ? loader.path : loader.base.replace(/\/?$/, '/')
@@ -54,12 +65,9 @@ export function defineCollection<F extends Record<string, FieldConfig>>({
     ? anyFields(Object.keys(fields))
     : z.object(
         Object.fromEntries(
-          Object.entries(fields).map(([k, f]) => [
-            k,
-            (zodSchemas[f.type] as (f: FieldConfig) => z.ZodType)(f),
-          ]),
+          Object.entries(fields).map(([key, field]) => [key, zodOf(field)]),
         ),
-      )) as unknown as z.ZodObject<Shape<F>>
+      )) as unknown as z.ZodObject<Shape<S>>
 
   return {
     // What Astro's own defineCollection sets for a collection with a loader.
@@ -69,24 +77,26 @@ export function defineCollection<F extends Record<string, FieldConfig>>({
       name: 'gratis',
       async load({ collection: name, store, parseData, config, watcher }) {
         const locales = i18nOf(config.i18n)?.locales.length ?? 0
+        const layout = layoutOf(declared)
         const collection: Collection = {
           single,
           label: readable(name),
           source,
+          ...(format && { format }),
           fields: Object.fromEntries(
-            Object.entries(fields).map(([key, { label, ...field }]) => [
+            Object.entries(fields).map(([key, field]) => [
               key,
-              // JSON drops what's undefined, like an unset `multiline`.
-              JSON.parse(
-                JSON.stringify({
-                  ...field,
-                  label: label ?? readable(key),
-                  localized:
-                    isLocalized(field as FieldConfig, locales) || undefined,
-                }),
+              // A Markdown file has one body, so it can't be translated.
+              compileField(
+                key,
+                format === 'markdown' && key === 'body'
+                  ? { type: 'markdown', localized: false, label: field.label }
+                  : field,
+                locales,
               ),
             ]),
           ),
+          ...(layout && { layout }),
         }
         register(name, position, collection)
         const root = config.root
@@ -120,7 +130,9 @@ export function defineCollection<F extends Record<string, FieldConfig>>({
         const reload = (changed: string) =>
           (loader.kind === 'file'
             ? changed === path
-            : changed.startsWith(path) && changed.endsWith('.json')) && sync()
+            : changed.startsWith(path) &&
+              changed.endsWith(format === 'markdown' ? '.md' : '.json')) &&
+          sync()
         for (const event of ['change', 'add', 'unlink'] as const)
           watcher?.on(event, reload)
       },

@@ -3,10 +3,21 @@ import { fileURLToPath } from 'node:url'
 
 import type { ViteDevServer } from 'vite'
 
-import { json, parseContentKey, ROUTES, SCHEMA } from '../core/bucket.ts'
+import {
+  json,
+  parseContentKey,
+  ROUTES,
+  SCHEMA,
+  UPLOADS,
+} from '../core/bucket.ts'
 import { routesJson, type Routes } from '../core/routes.ts'
 import type { Schema } from '../core/schema.ts'
-import { memoryBackend, orNull, type Backend } from '../emulator/index.ts'
+import {
+  folderBackend,
+  memoryBackend,
+  orNull,
+  type Backend,
+} from '../emulator/index.ts'
 import { repoContent } from './repo.ts'
 import { state } from './state.ts'
 
@@ -23,8 +34,9 @@ const local = (html: string) =>
 const ADMIN = 'admin/'
 
 /**
- * Other writes, like a page a save renders, are dropped: Astro re-renders on
- * its own.
+ * Content goes to the content files and uploads to `public/uploads/`, which
+ * Astro serves. Other writes, like a page a save renders, are dropped: Astro
+ * re-renders on its own.
  */
 export function devBackend({
   root,
@@ -42,6 +54,8 @@ export function devBackend({
     return { collections, bindings: {}, ...(i18n && { i18n }) }
   }
   const isContent = (key: string) => parseContentKey(key) != null
+  const publicFolder = folderBackend(fileURLToPath(new URL('public/', root)))
+  const isUpload = (key: string) => key.startsWith(UPLOADS)
 
   async function readAdmin(path: string) {
     if (path !== 'index.html') return orNull(readFile(new URL(path, adminDist)))
@@ -54,17 +68,20 @@ export function devBackend({
       if (key === SCHEMA) return encode(json(schema()))
       if (key === ROUTES) return memory.read(key)
       if (isContent(key)) return content.read(key)
+      if (isUpload(key)) return publicFolder.read(key)
       if (key.startsWith(ADMIN)) return readAdmin(key.slice(ADMIN.length))
       return null
     },
     async write(key, body) {
       if (key === ROUTES) return memory.write(key, body)
       if (isContent(key)) return content.write(key, body)
+      if (isUpload(key)) return publicFolder.write(key, body)
     },
     async remove(key) {
       if (isContent(key)) return content.remove(key)
     },
-    list: (prefix) => content.list(prefix),
+    list: (prefix) =>
+      isUpload(prefix) ? publicFolder.list(prefix) : content.list(prefix),
   }
 }
 

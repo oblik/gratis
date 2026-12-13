@@ -12,6 +12,7 @@ import { isLocal, logOut } from '../session.ts'
 import { Button } from '../ui/Button.tsx'
 import { ExternalIcon } from '../ui/icons.tsx'
 import { Status, type StatusMessage } from '../ui/Status.tsx'
+import { Account } from './Account.tsx'
 
 const route = getRouteApi('/_app')
 
@@ -28,6 +29,7 @@ export function Layout() {
       : null,
   )
   const [busy, setBusy] = useState(false)
+  const [account, setAccount] = useState(false)
 
   async function rerender() {
     setBusy(true)
@@ -73,9 +75,15 @@ export function Layout() {
             Local
           </span>
         ) : (
-          <Button onClick={logOutAndReload}>Log out</Button>
+          <>
+            <Button onClick={() => setAccount(true)}>Account</Button>
+            <Button onClick={logOutAndReload}>Log out</Button>
+          </>
         )}
       </header>
+      {!isLocal() && (
+        <Account open={account} onClose={() => setAccount(false)} />
+      )}
       <Status message={message} />
       <Outlet />
     </LocaleProvider>

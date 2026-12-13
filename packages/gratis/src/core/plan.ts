@@ -4,10 +4,17 @@ import {
   isEntryId,
   json,
   parseKey,
+  type EntryKey,
   type ObjectKey,
   type PagePath,
 } from './bucket.ts'
-import { affectedBy, dependents, entryPages, type Routes } from './routes.ts'
+import {
+  affectedBy,
+  dependents,
+  entryPages,
+  ownPages,
+  type Routes,
+} from './routes.ts'
 import { changedFields, type Fields, type Schema } from './schema.ts'
 
 /** The part of a loaded site a plan reads. */
@@ -98,6 +105,48 @@ export function planDelete(site: SiteState, key: string): Edit {
     remove: own.map((path) => site.routes.pages[path].file),
     render: others,
   }
+}
+
+/** An entry before and after changes made elsewhere; undefined is none. */
+export interface Change {
+  key: EntryKey
+  before?: Fields
+  after?: Fields
+}
+
+/**
+ * Catches up with entries that changed without this site's knowledge, like
+ * saves while a deploy built: `site` is the state after them, with routes.json
+ * as it was before. New entries get their pages, deleted ones lose theirs, and
+ * every page that depends on a change is rendered.
+ */
+export function planCatchUp(site: SiteState, changes: Change[]): Edit {
+  const pages = { ...site.routes.pages }
+  const remove: ObjectKey[] = []
+  for (const { key, before, after } of changes) {
+    const { collection, id } = parseKey(key)
+    if (id == null) continue
+    if (!before)
+      Object.assign(
+        pages,
+        entryPages(site.schema.bindings, collection, id, site.schema.i18n),
+      )
+    else if (!after)
+      for (const path of ownPages(site.routes, key)) {
+        remove.push(pages[path].file)
+        delete pages[path]
+      }
+  }
+  const routes = { ...site.routes, pages }
+  const render = new Set<PagePath>()
+  for (const { key, before, after } of changes)
+    for (const path of dependents(
+      routes,
+      key,
+      before && after ? changedFields(before, after) : undefined,
+    ))
+      render.add(path)
+  return { pages, remove, render: [...render] }
 }
 
 export const planRender = (

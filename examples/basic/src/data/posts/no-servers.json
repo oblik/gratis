@@ -4,7 +4,14 @@
     "es": "Por qué sin servidores"
   },
   "date": "2026-09-14",
+  "kind": "article",
   "featured": false,
+  "author": "",
+  "tags": [
+    "serverless",
+    "hosting"
+  ],
+  "cover": "/uploads/logo-4f1c2a.svg",
   "body": {
     "en": "No application server, functions, database or identity provider. The only runtime is the browser.",
     "es": "Sin servidor de aplicaciones, funciones, base de datos ni proveedor de identidad. El único entorno de ejecución es el navegador."

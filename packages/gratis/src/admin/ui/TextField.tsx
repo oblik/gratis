@@ -13,6 +13,7 @@ export interface TextFieldProps {
   /** The locale a localized field shows, next to its label. */
   locale?: string
   placeholder?: string
+  type?: 'text' | 'password'
 }
 
 export function TextField({
@@ -24,6 +25,7 @@ export function TextField({
   error,
   locale,
   placeholder,
+  type,
 }: TextFieldProps) {
   const id = useId()
   const props = {
@@ -57,7 +59,11 @@ export function TextField({
           onChange={(event) => onChange(event.target.value)}
         />
       ) : (
-        <input {...props} onChange={(event) => onChange(event.target.value)} />
+        <input
+          {...props}
+          type={type}
+          onChange={(event) => onChange(event.target.value)}
+        />
       )}
       {error && (
         <p id={`${id}-error`} className="text-sm text-red-600">

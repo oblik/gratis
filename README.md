@@ -65,13 +65,15 @@ A Gratis site has no scheduled maintenance. If nobody touches it for ten years, 
 
 `examples/basic/` is an ordinary Astro site with Gratis added, just as your own project would be. No bucket needed: the folder `examples/basic/.gratis/bucket/` stands in for one.
 
-1. `pnpm install && pnpm build`
-2. `pnpm --filter example-basic run deploy` builds the demo site and deploys it to the local bucket
-3. `pnpm --filter example-basic preview` serves the bucket. Open http://localhost:4321/admin/, log in as `admin` / `gratis-preview` and edit something
-4. `pnpm --filter example-basic pull` brings the edits into `examples/basic/src/data/`, and `git diff` shows them
-5. Change the demo in the repo and deploy again. Template changes go live, but content changes are replaced by the bucket's, since editors own the content once the site is live
+1. `pnpm install`
+2. `pnpm preview` builds the demo site into a fresh local bucket and serves it. Open http://localhost:4321/admin/, log in as `admin` / `gratis-preview` and edit something
+3. `pnpm --filter example-basic pull` brings the edits into `examples/basic/src/data/`, and `git diff` shows them
 
-Delete `examples/basic/.gratis/bucket/` to start over.
+`pnpm preview` starts over each time, so pull the edits you want to keep before running it again. To keep the bucket instead, run `pnpm --filter example-basic run deploy` and then `pnpm --filter example-basic preview`: the deploy first pulls the bucket's content into `src/data/`, since editors own the content once a site is live, and then puts template changes live.
+
+## Use it in a project
+
+[The package's README](packages/gratis/README.md) covers installing it, declaring collections, writing pages the admin can re-render, and going live with `gratis setup`.
 
 ---
 

@@ -4,9 +4,15 @@
     "es": "Hola, mundo"
   },
   "date": "2026-09-01",
+  "kind": "article",
   "featured": true,
+  "author": "ada",
+  "tags": [
+    "serverless"
+  ],
+  "cover": "",
   "body": {
-    "en": "The first post on a site with no servers. The pages live in a bucket and the editor's browser rewrites them.",
-    "es": "La primera entrada de un sitio sin servidores. Las páginas viven en un bucket y el navegador del editor las reescribe."
+    "en": "The first post on a site with **no servers**. The pages live in a bucket and the editor's browser rewrites them.",
+    "es": "La primera entrada de un sitio **sin servidores**. Las páginas viven en un bucket y el navegador del editor las reescribe."
   }
 }

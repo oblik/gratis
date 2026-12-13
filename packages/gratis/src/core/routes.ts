@@ -31,6 +31,8 @@ export interface Page {
   updated: string
 }
 export interface Routes {
+  /** The build that wrote this file, for debugging a deployed site. */
+  build?: { at: string; commit?: string }
   pages: Record<PagePath, Page>
   /** Queued by a save in progress, or by an interrupted one. */
   _pending: PagePath[]

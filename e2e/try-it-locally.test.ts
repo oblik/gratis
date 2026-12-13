@@ -101,7 +101,7 @@ test('try it locally', { timeout: 120_000 }, async () => {
   await page.getByRole('button', { name: 'Log in' }).click()
   await page.getByRole('link', { name: 'Site', exact: true }).click()
   await page.getByLabel('Title').fill('Saved by an editor')
-  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   // The admin re-renders the pages and writes them to the bucket before it
   // says so, so the live page already has the new title.
   await page.getByText(/^Saved\./).waitFor()
@@ -113,7 +113,7 @@ test('try it locally', { timeout: 120_000 }, async () => {
   await page.goto(`${origin}/admin/#/collections/posts/entry/caching`)
   await page.getByLabel('Locale').selectOption('es')
   await page.getByLabel('Title').fill('Caché sin purgas')
-  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByText(/^Saved\./).waitFor()
   await page.getByLabel('Locale').selectOption('en')
   const caching = async (path: string) => {
@@ -128,10 +128,24 @@ test('try it locally', { timeout: 120_000 }, async () => {
   // it as children. A title is a single line, so the newline goes in the body.
   await page.goto(`${origin}/admin/#/collections/posts/entry/hello-world`)
   await page.getByLabel('Title').fill('Say "hi" \\ there')
-  await page.getByLabel('Body').fill('First line.\nSecond line.')
+  await page.getByLabel('Body').click()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.type('First line.\nSecond line.')
+  await page.getByRole('tab', { name: 'Details' }).click()
   await page.getByLabel('Featured').uncheck()
-  await page.getByRole('button', { name: 'Save' }).click()
+  // An editor's upload exists only in the bucket: no deploy can put it back
+  // if one wipes the bucket, so it's the canary for that.
+  await page.getByLabel('Cover').setInputFiles({
+    name: 'Photo.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+  })
+  await page.locator('img[src^="/uploads/photo-"]').waitFor()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByText(/^Saved\./).waitFor()
+  const [photo] = (await readdir(join(site, '.gratis/bucket/uploads'))).filter(
+    (name) => name.startsWith('photo-'),
+  )
 
   const errors: string[] = []
   page.on('console', (message) => {
@@ -153,15 +167,6 @@ test('try it locally', { timeout: 120_000 }, async () => {
   await page.getByRole('button', { name: 'All posts' }).click()
   await page.getByRole('link', { name: 'Say "hi" \\ there' }).waitFor()
   expect(errors).toStrictEqual([])
-
-  // An editor's upload exists only in the bucket: no deploy can put it back
-  // if one wipes the bucket, so it's the canary for that.
-  // @todo Upload it through the admin once it has uploads (see TODO.md).
-  const upload = await fetch(`${origin}/uploads/photo.jpg`, {
-    method: 'PUT',
-    body: 'jpeg',
-  })
-  expect(upload.ok).toBe(true)
 
   // 4. Pull brings the editor's title into the repo's content file.
   await pnpm(site, 'run', 'pull')
@@ -195,7 +200,9 @@ test('try it locally', { timeout: 120_000 }, async () => {
   expect(await title('src/data/site.json')).toBe('Saved by an editor')
 
   // The bucket survived the build.
-  expect(await (await fetch(`${origin}/uploads/photo.jpg`)).text()).toBe('jpeg')
+  expect(await (await fetch(`${origin}/uploads/${photo}`)).text()).toMatch(
+    /^<svg/,
+  )
 
   // The scratch folder is gone again.
   expect(await readdir(join(site, '.gratis'))).toStrictEqual(['bucket'])

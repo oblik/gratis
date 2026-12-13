@@ -3,7 +3,13 @@
     "en": "Caching without purging"
   },
   "date": "2026-10-02",
+  "kind": "note",
   "featured": false,
+  "author": "ada",
+  "tags": [
+    "hosting"
+  ],
+  "cover": "",
   "body": {
     "en": "Cloudflare sits in front of S3 and nothing is ever purged."
   }

@@ -16,6 +16,7 @@ export function getStaticPaths() {
 const site = await getEntry('site')
 const posts = await getCollection('posts', { sort: '-date' })
 const links = await getCollection('links')
+const notes = await getCollection('notes')
 ---
 
 <html lang={currentLocale()}>
@@ -34,10 +35,24 @@ const links = await getCollection('links')
         Español
       </a>
     </nav>
+    <img src={site.logo} alt="" width="32" height="32" />
     <h1>{site.title}</h1>
     <p>
       {site.intro} <a href="/admin/">/admin/</a>.
     </p>
+
+    <If when={site.hours}>
+      <dl>
+        <Each of={site.hours}>
+          {(slot) => (
+            <>
+              <dt>{slot.day}</dt>
+              <dd>{slot.time}</dd>
+            </>
+          )}
+        </Each>
+      </dl>
+    </If>
 
     <h2>Blog</h2>
     <ul>
@@ -49,10 +64,20 @@ const links = await getCollection('links')
             <If when={post.featured}>
               <strong>Featured</strong>
             </If>
+            <Each of={post.tags}>{(tag) => <small>#{tag.label}</small>}</Each>
           </li>
         )}
       </Each>
     </ul>
+
+    <Each of={notes}>
+      {(note) => (
+        <section>
+          <h2>{note.title}</h2>
+          <Fragment set:html={note.body} />
+        </section>
+      )}
+    </Each>
 
     <h2>{site.builtWith}</h2>
     <ul>
